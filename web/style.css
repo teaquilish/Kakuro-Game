@@ -50,6 +50,9 @@
 
 * { box-sizing: border-box; }
 
+/* The hidden attribute must win over any display set below it. */
+[hidden] { display: none !important; }
+
 body {
   margin: 0;
   font-family: system-ui, "Segoe UI", sans-serif;
@@ -127,6 +130,22 @@ button:focus-visible, select:focus-visible {
   color: var(--flag-fg);
   font-weight: 600;
 }
+
+/* Generation progress bar (shown while a puzzle is being generated). */
+#gen-bar {
+  margin: 10px 14px 0;
+  padding: 8px 14px;
+  border: 1px solid var(--accent);
+  border-radius: 8px;
+  background: var(--panel-bg);
+  color: var(--fg);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+#gen-text { font-weight: 600; }
 
 #status {
   min-height: 1.6em;

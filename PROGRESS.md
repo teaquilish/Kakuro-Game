@@ -1,7 +1,7 @@
 # PROGRESS
 
 ## Current phase
-Phase 7 in progress: step 1 (generator core + tests) done.
+Phase 7 in progress: steps 1-2 done (generator core, generate API + page UI).
 
 ## Done
 - Phase 0-4 (see git log): repo, board/parser, combinations/rules, solver,
@@ -60,13 +60,29 @@ Phase 7 in progress: step 1 (generator core + tests) done.
   Tests: test_generator (fuzz over sizes 4..9 verifies unique solution,
   clue/solution agreement, text round trip; determinism, cancel, time limit).
   ctest 11/11, zero warnings.
+- Phase 7 step 2: `/api/generate`, `/api/generate/status`,
+  `/api/generate/cancel` — one job at a time on its own thread (409 while
+  running), multi-seed retry inside the overall deadline, progress =
+  seeds tried + attempts; the finished puzzle becomes the current game
+  right away. game_api.cpp split to respect the ~400-line rule:
+  `game_api_generate.cpp` (job), `game_api_state.cpp` (state JSON),
+  `api_support.h` (shared helpers). Page: New group = size (4..16) +
+  difficulty selects + Generate/Random buttons; progress bar with live
+  seeds/attempts text and Cancel; the running job is embedded in the
+  initial-state JSON so a reload shows the bar on the first paint.
+  Fixed two page bugs found by screenshot review: the author `display`
+  rules beat the `hidden` attribute (global `[hidden]` guard added), and
+  the empty grid frame showed as a stray strip when no game is loaded.
+  Verified with curl (full job → done → game switched; cancel while idle
+  404s) and headless Firefox screenshots (desktop light/dark, phone) —
+  bar with progress text visible. Tests: test_game_api now also asserts
+  the embedded running job. ctest 11/11, zero warnings.
 
 ## Next step
-- Phase 7 step 2: wire `/api/generate`, `/api/generate/status`,
-  `/api/generate/cancel` in GameApi — a background job thread (one at a
-  time), multi-seed retry inside the deadline, progress = seeds tried and
-  rounds; connect the page's New-from-generator menu (size + difficulty,
-  progress, cancel button); tests through real HTTP.
+- Phase 7 step 3: bundle the puzzles — a small `tools/` program that runs
+  the generator with chosen (size, seed) per difficulty and writes
+  `puzzles/easy|medium|hard/*.kakuro` (≥5 each), plus a test that every
+  bundled puzzle parses and has exactly one solution.
 
 ## Decisions
 - Working directory: `/home/yurii/Documents/Kakuro_game/kakuro`. Everything stays inside it.

@@ -41,6 +41,8 @@ add_library(kakuro_server
   src/server/sockets.cpp
   src/server/http.cpp
   src/server/game_api.cpp
+  src/server/game_api_generate.cpp
+  src/server/game_api_state.cpp
   src/server/server.cpp
 )
 target_include_directories(kakuro_server PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)

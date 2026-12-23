@@ -362,7 +362,8 @@ void testHintEndpoint(Fixture& f) {
   CHECK_EQ(cellDigit(*stateOf(v3), 1, 1), 1);
   postJson(f, "/api/undo", "");
   Result st = test_client::get(f.port(), "/api/state");
-  const Value* sAfter = stateOf(parseBody(st, "state after undo"));
+  Value vAfter = parseBody(st, "state after undo");
+  const Value* sAfter = stateOf(vAfter);
   CHECK(sAfter != nullptr);
   if (sAfter != nullptr) CHECK_EQ(cellDigit(*sAfter, 1, 1), 0);
   // Bad level.
@@ -424,7 +425,8 @@ void testSolveFill(Fixture& f) {
   // One undo removes the whole fill.
   postJson(f, "/api/undo", "");
   Result u = test_client::get(f.port(), "/api/state");
-  const Value* su = stateOf(parseBody(u, "state after undo"));
+  Value vu = parseBody(u, "state after undo");
+  const Value* su = stateOf(vu);
   CHECK(su != nullptr);
   if (su == nullptr) return;
   CHECK_EQ(cellDigit(*su, 1, 1), 2);  // the player's wrong digit is back
@@ -453,7 +455,8 @@ void testSolveStep(Fixture& f) {
   CHECK(solved);
   // Step-solving the whole grid does not count as a win either.
   Result st = test_client::get(f.port(), "/api/state");
-  const Value* s = stateOf(parseBody(st, "state"));
+  Value vStep = parseBody(st, "state");
+  const Value* s = stateOf(vStep);
   CHECK(s != nullptr);
   if (s == nullptr) return;
   CHECK(!s->find("won")->asBool());
@@ -543,12 +546,108 @@ void testBadRequests(Fixture& f) {
   // Wrong methods on known endpoints.
   CHECK_EQ(test_client::get(f.port(), "/api/undo").status, 405);
   CHECK_EQ(test_client::get(f.port(), "/api/state").status, 200);
-  // Generation is honest about phase 7 for now.
-  CHECK_EQ(test_client::get(f.port(), "/api/generate/status").status, 501);
-  CHECK_EQ(postJson(f, "/api/generate", "{}").status, 501);
+  // Generation endpoints: method discipline only; the real flow is
+  // covered by testGenerate.
+  CHECK_EQ(test_client::get(f.port(), "/api/generate").status, 405);
+  CHECK_EQ(postJson(f, "/api/generate/status", "{}").status, 405);
   // Unknown endpoint.
   CHECK_EQ(postJson(f, "/api/unknown", "{}").status, 404);
   CHECK_EQ(test_client::get(f.port(), "/api/nothing").status, 404);
+}
+
+void testGenerate(Fixture& f) {
+  // --- validation ---
+  CHECK_EQ(postJson(f, "/api/generate", "{}").status, 400);
+  CHECK_EQ(postJson(f, "/api/generate", R"({"difficulty":"weird"})").status,
+           400);
+  CHECK_EQ(postJson(f, "/api/generate", R"({"difficulty":"easy","size":3})")
+               .status,
+           400);
+  CHECK_EQ(postJson(f, "/api/generate", R"({"difficulty":"easy","size":99})")
+               .status,
+           400);
+  CHECK_EQ(postJson(f, "/api/generate", R"({"difficulty":"easy","seed":-1})")
+               .status,
+           400);
+  // Nothing runs yet.
+  CHECK_EQ(postJson(f, "/api/generate/cancel", "{}").status, 404);
+  Result st0 = test_client::get(f.port(), "/api/generate/status");
+  CHECK_EQ(st0.status, 200);
+  Value v0 = parseBody(st0, "status");
+  const Value* job0 = v0.find("job");
+  CHECK(job0 != nullptr);
+  if (job0 != nullptr) {
+    CHECK_EQ(job0->find("phase")->asString(), std::string("idle"));
+  }
+
+  // --- a real job runs; the finished puzzle becomes the game ---
+  Result g = postJson(f, "/api/generate",
+                      R"({"difficulty":"easy","size":5,"timeLimitMs":4000})");
+  CHECK_EQ(g.status, 200);
+  Value gv = parseBody(g, "generate");
+  CHECK(gv.find("ok")->asBool());
+  CHECK(gv.find("jobId")->asNumber() >= 1.0);
+  // A second job while one runs is refused. The first job needs far
+  // longer than the milliseconds between these two requests.
+  CHECK_EQ(postJson(f, "/api/generate", R"({"difficulty":"easy"})").status,
+           409);
+  std::string phase;
+  for (int i = 0; i < 100; ++i) {
+    Result st = test_client::get(f.port(), "/api/generate/status");
+    Value stv = parseBody(st, "status");
+    const Value* job = stv.find("job");
+    if (job == nullptr) break;
+    phase = job->find("phase")->asString();
+    if (phase != "running") break;
+    std::this_thread::sleep_for(std::chrono::milliseconds(100));
+  }
+  CHECK_MSG(phase == "done", "generation phase = " + phase);
+  if (phase != "done") return;
+  Result stateRes = test_client::get(f.port(), "/api/state");
+  Value stateV = parseBody(stateRes, "state");
+  const Value* s = stateOf(stateV);
+  CHECK(s != nullptr);
+  if (s == nullptr) return;
+  CHECK_EQ(s->find("rows")->asInt(), 5);
+  CHECK_EQ(s->find("cols")->asInt(), 5);
+  CHECK_EQ(s->find("puzzle")->find("difficulty")->asString(),
+           std::string("easy"));
+  CHECK(s->find("puzzle")->find("id")->asString().rfind("generated/", 0) == 0);
+
+  // --- cancel ---
+  // Medium at 16x16 cannot finish within the milliseconds until cancel.
+  Result g2 = postJson(f, "/api/generate",
+                       R"({"difficulty":"medium","size":16,"timeLimitMs":60000})");
+  CHECK_EQ(g2.status, 200);
+  double jobId2 = parseBody(g2, "generate").find("jobId")->asNumber();
+  // The page embeds the running job, so a reload shows the progress bar.
+  Result page = test_client::get(f.port(), "/");
+  CHECK_EQ(page.status, 200);
+  CHECK(page.body.find("\"gen\":{") != std::string::npos);
+  CHECK(page.body.find("\"phase\":\"running\"") != std::string::npos);
+  Result cancel = postJson(
+      f, "/api/generate/cancel",
+      R"({"jobId":)" + std::to_string(static_cast<long long>(jobId2)) + "}");
+  CHECK_EQ(cancel.status, 200);
+  // A different id while the job runs is not found.
+  CHECK_EQ(postJson(f, "/api/generate/cancel", R"({"jobId":999999})").status,
+           404);
+  phase.clear();
+  for (int i = 0; i < 200; ++i) {
+    Result st = test_client::get(f.port(), "/api/generate/status");
+    Value stv = parseBody(st, "status");
+    const Value* job = stv.find("job");
+    if (job == nullptr) break;
+    phase = job->find("phase")->asString();
+    if (phase != "running") break;
+    std::this_thread::sleep_for(std::chrono::milliseconds(50));
+  }
+  CHECK_MSG(phase == "cancelled", "cancel phase = " + phase);
+  // After cancelling, a new job can start again.
+  CHECK_EQ(postJson(f, "/api/generate", R"({"difficulty":"easy","size":4})")
+               .status,
+           200);
+  postJson(f, "/api/generate/cancel", "{}");
 }
 
 }  // namespace
@@ -573,6 +672,7 @@ int main() {
     testAutoNotesEndpoint(f);
     testWinDetection(f);
     testBadRequests(f);
+    testGenerate(f);
   }
   // A server without any bundled puzzles must cope too.
   {

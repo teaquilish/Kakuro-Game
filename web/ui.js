@@ -86,6 +86,21 @@ const UI = (() => {
     $("offline-banner").hidden = !off;
   }
 
+  // --- generation bar ---------------------------------------------------------------
+
+  function showGenBar(text) {
+    $("gen-text").textContent = text || "";
+    $("gen-bar").hidden = false;
+  }
+
+  function setGenText(text) {
+    $("gen-text").textContent = text || "";
+  }
+
+  function hideGenBar() {
+    $("gen-bar").hidden = true;
+  }
+
   // --- win banner -----------------------------------------------------------------
 
   function showWin(game) {
@@ -234,7 +249,8 @@ const UI = (() => {
 
   return {
     initTheme, toggleTheme, fmtTime, updateTimer, log, clearLog, setStatus,
-    setOffline, showWin, hideWin, updatePanel, updateButtons,
-    setCheckFollowups, fillPuzzleMenu, confirmDialog,
+    setOffline, showGenBar, setGenText, hideGenBar, showWin, hideWin,
+    updatePanel, updateButtons, setCheckFollowups, fillPuzzleMenu,
+    confirmDialog,
   };
 })();

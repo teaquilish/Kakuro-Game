@@ -16,13 +16,31 @@
         <option value="">loading…</option>
       </select>
       <button id="btn-play" type="button" title="Play the selected puzzle">Play</button>
-      <label class="menu-label" for="new-difficulty">New</label>
-      <select id="new-difficulty" aria-label="Difficulty for a new random puzzle">
+      <label class="menu-label" for="gen-size">New</label>
+      <select id="gen-size" aria-label="Grid size for a generated puzzle">
+        <option value="4">4×4</option>
+        <option value="5">5×5</option>
+        <option value="6">6×6</option>
+        <option value="7" selected>7×7</option>
+        <option value="8">8×8</option>
+        <option value="9">9×9</option>
+        <option value="10">10×10</option>
+        <option value="11">11×11</option>
+        <option value="12">12×12</option>
+        <option value="13">13×13</option>
+        <option value="14">14×14</option>
+        <option value="15">15×15</option>
+        <option value="16">16×16</option>
+      </select>
+      <select id="new-difficulty" aria-label="Difficulty for a new puzzle">
         <option value="easy">easy</option>
         <option value="medium">medium</option>
         <option value="hard">hard</option>
       </select>
-      <button id="btn-new" type="button" title="Start a random puzzle of that difficulty">Random</button>
+      <button id="btn-generate" type="button"
+              title="Generate a brand-new puzzle of that size and difficulty">Generate</button>
+      <button id="btn-new" type="button"
+              title="Play a random bundled puzzle of that difficulty">Random</button>
     </div>
     <div id="timer" aria-label="Elapsed time">0:00</div>
     <button id="btn-theme" type="button" aria-label="Toggle light or dark theme" title="Toggle theme">◐</button>
@@ -31,6 +49,11 @@
   <div id="offline-banner" role="alert" hidden>
     The Kakuro program is not answering. Start it (or refresh the page once it
     is running) — the game on the server is kept.
+  </div>
+
+  <div id="gen-bar" role="status" hidden>
+    <span id="gen-text"></span>
+    <button id="btn-gen-cancel" type="button" title="Stop the generation">Cancel</button>
   </div>
 
   <main>
@@ -100,8 +123,9 @@
 
   <div id="win-banner" role="alert" hidden></div>
 
-  <!-- The server embeds the current state here so the first paint already
-       shows the grid; polling keeps it fresh afterwards. -->
+  <!-- The server embeds the current state, the puzzle list and a running
+       generation job here so the first paint already shows everything;
+       polling keeps it fresh afterwards. -->
   <script id="initial-state" type="application/json">null</script>
 
   <script src="/grid.js"></script>

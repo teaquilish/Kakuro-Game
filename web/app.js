@@ -297,6 +297,93 @@
     }
   }
 
+  // --- generation -----------------------------------------------------------
+
+  let genJobId = null;   // id of the job we follow, null when none
+  let genTimer = 0;
+
+  function genText(job) {
+    return "Generating a " + job.difficulty + " " + job.size + "\u00d7" +
+        job.size + " puzzle\u2026 seeds tried: " + job.seedsTried +
+        ", attempts: " + job.attempts;
+  }
+
+  function stopGenerate() {
+    genJobId = null;
+    window.clearInterval(genTimer);
+    genTimer = 0;
+    UI.hideGenBar();
+  }
+
+  async function pollGenerate() {
+    if (genJobId === null) return;
+    let data;
+    try {
+      ({ data } = await getJSON("/api/generate/status"));
+      setOnline(true);
+    } catch (e) {
+      setOnline(false);
+      return;  // keep polling; the offline banner tells the story
+    }
+    const job = data.job;
+    if (!job || job.jobId !== genJobId) return;
+    UI.setGenText(genText(job));
+    if (job.phase === "done") {
+      stopGenerate();
+      UI.log("Generated a new " + job.difficulty + " " + job.size + "\u00d7" +
+             job.size + " puzzle.", "info");
+      UI.setCheckFollowups(false, false);
+      await refresh();  // the new puzzle is the current game now
+    } else if (job.phase === "failed") {
+      stopGenerate();
+      UI.setStatus(job.error || "Generation failed.");
+    } else if (job.phase === "cancelled") {
+      stopGenerate();
+      UI.setStatus("Generation cancelled.");
+    }
+  }
+
+  async function startGenerate() {
+    if (genJobId !== null) {  // already following a job: just refresh it
+      await pollGenerate();
+      return;
+    }
+    const body = {
+      size: Number($("gen-size").value),
+      difficulty: $("new-difficulty").value,
+    };
+    let data;
+    try {
+      ({ data } = await postJSON("/api/generate", body));
+      setOnline(true);
+    } catch (e) {
+      setOnline(false);
+      UI.setStatus("The Kakuro program is not answering.");
+      return;
+    }
+    if (!data.ok && data.jobId === undefined) {
+      UI.setStatus(data.error || "Could not start generation.");
+      return;
+    }
+    // !data.ok with a jobId: a job is already running (maybe from another
+    // tab) — follow it instead of failing.
+    genJobId = data.jobId;
+    UI.showGenBar("Starting generation\u2026");
+    window.clearInterval(genTimer);
+    genTimer = window.setInterval(pollGenerate, 700);
+    await pollGenerate();
+  }
+
+  async function cancelGenerate() {
+    if (genJobId === null) return;
+    try {
+      await postJSON("/api/generate/cancel", { jobId: genJobId });
+      // The next poll reports the cancelled phase and cleans up.
+    } catch (e) {
+      setOnline(false);
+    }
+  }
+
   async function loadPuzzleMenu() {
     try {
       const { data } = await getJSON("/api/puzzles");
@@ -380,6 +467,8 @@
     loadPuzzle(id);
   });
   wire("btn-new", () => newRandom($("new-difficulty").value));
+  wire("btn-generate", startGenerate);
+  wire("btn-gen-cancel", cancelGenerate);
   wire("btn-hint", doHint);
   wire("btn-check", () => doCheck(1));
   wire("btn-check-area", () => doCheck(2));
@@ -410,6 +499,13 @@
   if (initial) {
     if (Array.isArray(initial.puzzles)) UI.fillPuzzleMenu(initial.puzzles);
     if (initial.state) applyState(initial.state);
+    // A job may still run on the server after a page reload; the server
+    // embeds it, so the progress bar shows on the first paint.
+    if (initial.gen && initial.gen.phase === "running") {
+      genJobId = initial.gen.jobId;
+      UI.showGenBar(genText(initial.gen));
+      genTimer = window.setInterval(pollGenerate, 700);
+    }
   }
   render();
 

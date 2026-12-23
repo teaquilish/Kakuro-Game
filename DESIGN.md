@@ -69,9 +69,9 @@ the number pad behaves like the keyboard. Everything reachable by keyboard alone
 | `POST /api/check` | `{level: 1..3}` position check; 2 adds the area, 3 the wrong cells |
 | `POST /api/solve` | `{mode: "fill" \| "step"}` |
 | `POST /api/notes/auto` | `{overwrite: bool}` |
-| `POST /api/generate` | `{size, difficulty, seed?, timeLimitMs?}` → `{jobId}` |
-| `POST /api/generate/cancel` | `{jobId}` |
-| `GET /api/generate/status` | `{jobId}` → progress/state/result |
+| `POST /api/generate` | `{size?, difficulty, seed?, timeLimitMs?}` → `{jobId, job}`; 409 while one job runs |
+| `POST /api/generate/cancel` | `{jobId?}` → `{ok}`; 404 when no job runs |
+| `GET /api/generate/status` | `{job}`: phase (running/done/failed/cancelled), progress (seedsTried, attempts), error |
 
 ## Extras (ranked by value to the player; built in phase 8 if they hold up)
 

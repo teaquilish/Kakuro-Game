@@ -99,8 +99,10 @@ const Grid = (() => {
       cellEls = [];
       root.textContent = "";
       root.style.removeProperty("--cols");
+      root.hidden = true;  // an empty grid frame would be a stray strip
       return;
     }
+    root.hidden = false;
     build(game);
 
     const flagged = new Set(game.flagged || []);
