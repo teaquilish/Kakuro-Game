@@ -116,7 +116,7 @@ Server::~Server() {
 
 bool Server::start(const ServerConfig& cfg, std::string* error) {
   cfg_ = cfg;
-  api_ = std::make_unique<GameApi>(cfg_.puzzlesDir);
+  api_ = std::make_unique<GameApi>(cfg_.puzzlesDir, cfg_.savePath);
   if (pipe(stopPipe_) != 0) {
     if (error) *error = std::string("pipe failed: ") + std::strerror(errno);
     return false;

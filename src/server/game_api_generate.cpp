@@ -167,6 +167,7 @@ void GameApi::runGenerateJob(unsigned long long id, int size,
     currentId_ = "generated/" + std::to_string(id);
     currentDifficulty_ = difficultyName(target);
     lastTick_ = std::chrono::steady_clock::now();
+    persistLocked();  // autosave the brand-new game too
   }
   {
     std::lock_guard<std::mutex> lock(genMu_);

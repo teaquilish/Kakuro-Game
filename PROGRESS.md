@@ -113,10 +113,25 @@ DESIGN.md extras), one at a time.
   (testRunExplanation, exact strings), test_game_api (duplicate run
   carries the reason). Verified with a headless screenshot. ctest 12/12.
 
+- Phase 8 fix 2 (weakest point 2, = extra 1): `POST /api/pause`
+  `{paused}`; the page sends it on visibilitychange (and on load when the
+  tab starts hidden); while paused tickLocked skips accumulation, and any
+  single delta is capped at 5 s so machine sleep never bills play time.
+  State carries `paused`. Test: testPauseStopsTimer (bad bodies 400,
+  timer frozen while paused, runs again after unpause). ctest 12/12.
+
+- Phase 8 fix 3 (weakest point 3, = extra 2): autosave — every successful
+  POST writes the game to `save.kakuro` next to the puzzles directory
+  (gitignored); startup restores it (broken save ignored); the generator
+  worker persists the new game too. Undo history is not saved (DESIGN).
+  Test: testAutosaveRestores (two servers sharing a dir: digits/notes
+  come back, no undo history). Verified live: killed the server, started
+  it again, digits and timer restored. ctest 12/12.
+
 ## Next step
-- Phase 8 fix 2 (weakest point 2, = extra 1): pause the timer while the
-  tab is hidden — `POST /api/pause`, page sends it on visibilitychange,
-  server skips accumulation while paused (also cap deltas); tests.
+- Phase 8 fix 4 (weakest point 4, = extra 4): mistakes and hints counters
+  in the win message (GameState counters, state JSON, win banner text;
+  tests).
 
 ## Decisions
 - Working directory: `/home/yurii/Documents/Kakuro_game/kakuro`. Everything stays inside it.

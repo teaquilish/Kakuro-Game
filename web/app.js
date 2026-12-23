@@ -394,6 +394,13 @@
     }
   }
 
+  // Nobody should be timed while the tab is hidden: tell the server.
+  function sendPause() {
+    postJSON("/api/pause", { paused: document.hidden }).catch(() => {});
+  }
+  document.addEventListener("visibilitychange", sendPause);
+  if (document.hidden) sendPause();
+
   // --- keyboard --------------------------------------------------------------------
 
   function moveSelection(dr, dc) {

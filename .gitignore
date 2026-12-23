@@ -4,3 +4,4 @@ build/
 *.out
 compile_commands.json
 .cache/
+save.kakuro

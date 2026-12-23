@@ -18,6 +18,7 @@ namespace kakuro {
 struct ServerConfig {
   std::string webDir;
   std::string puzzlesDir;
+  std::string savePath;  // autosave file; empty disables autosave
   uint16_t portStart = 8080;
   uint16_t portEnd = 8090;
   int recvTimeoutMs = 5000;

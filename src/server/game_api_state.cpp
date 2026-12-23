@@ -91,6 +91,7 @@ json::Value GameApi::stateValue() const {
   s.set("runs", runs);
 
   s.set("flagged", intArray(flaggedCells(board)));
+  s.set("paused", yes(paused_));
   s.set("timerMs", num(static_cast<double>(gs.elapsedMs())));
   s.set("won", yes(gs.won()));
   s.set("winTimeMs", num(static_cast<double>(gs.winTimeMs())));

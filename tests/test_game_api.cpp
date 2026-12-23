@@ -45,9 +45,20 @@ void writeText(const std::string& path, const std::string& content) {
 
 class Fixture {
  public:
-  explicit Fixture(uint16_t base, bool withPuzzles = true) {
+  // dir: reuse an existing layout instead of making a temp one (two
+  // servers can share it, e.g. to test autosave across restarts).
+  explicit Fixture(uint16_t base, bool withPuzzles = true,
+                   const std::string& dir = "",
+                   const std::string& savePath = "") {
     namespace fs = std::filesystem;
-    dir_ = makeTempDir();
+    if (dir.empty()) {
+      dir_ = makeTempDir();
+      ownDir_ = true;
+    } else {
+      dir_ = dir;
+      ownDir_ = false;
+    }
+    // Idempotent: a shared dir keeps what the first server wrote.
     fs::create_directories(dir_ + "/web");
     writeText(dir_ + "/web/index.html",
               "<!doctype html><title>t</title>"
@@ -61,6 +72,7 @@ class Fixture {
     }
     cfg_.webDir = dir_ + "/web";
     cfg_.puzzlesDir = dir_ + "/puzzles";
+    cfg_.savePath = savePath;
     cfg_.portStart = base;
     cfg_.portEnd = static_cast<uint16_t>(base + 10);
     std::string err;
@@ -72,8 +84,10 @@ class Fixture {
   ~Fixture() {
     server_.requestStop();
     if (future_.valid()) future_.wait();
-    std::error_code ec;
-    std::filesystem::remove_all(dir_, ec);
+    if (ownDir_) {
+      std::error_code ec;
+      std::filesystem::remove_all(dir_, ec);
+    }
   }
 
   Fixture(const Fixture&) = delete;
@@ -84,6 +98,7 @@ class Fixture {
 
  private:
   std::string dir_;
+  bool ownDir_ = false;
   ServerConfig cfg_;
   Server server_;
   std::future<void> future_;
@@ -135,6 +150,13 @@ Result postJson(Fixture& f, const std::string& path, const std::string& body) {
 void loadSpec(Fixture& f) {
   Result r = postJson(f, "/api/load", R"({"id": "easy/spec_unique.kakuro"})");
   CHECK_EQ(r.status, 200);
+}
+
+double timerMsOf(Fixture& f) {
+  Result r = test_client::get(f.port(), "/api/state");
+  Value v = parseBody(r, "state");
+  const Value* s = stateOf(v);
+  return s != nullptr ? s->find("timerMs")->asNumber() : -1.0;
 }
 
 // --- tests ----------------------------------------------------------------------
@@ -338,6 +360,62 @@ void testTimerAdvances(Fixture& f) {
   CHECK(s != nullptr);
   if (s == nullptr) return;
   CHECK(s->find("timerMs")->asNumber() >= 100.0);
+}
+
+// Autosave: a restart brings the game in progress back.
+void testAutosaveRestores() {
+  const std::string shared = makeTempDir();
+  {
+    Fixture f(19700, true, shared, shared + "/save.kakuro");
+    if (!f.started()) return;
+    loadSpec(f);
+    postJson(f, "/api/digit", R"({"row":1,"col":1,"digit":1})");
+    postJson(f, "/api/digit", R"({"row":1,"col":2,"digit":2})");
+    postJson(f, "/api/notes", R"({"row":2,"col":1,"digit":1})");
+  }  // the server stops here; the save file stays behind
+  {
+    Fixture f(19710, false, shared, shared + "/save.kakuro");
+    if (!f.started()) return;
+    Result r = test_client::get(f.port(), "/api/state");
+    Value v = parseBody(r, "state");
+    const Value* s = stateOf(v);
+    CHECK(s != nullptr);
+    if (s == nullptr) return;
+    CHECK_EQ(cellDigit(*s, 1, 1), 1);
+    CHECK_EQ(cellDigit(*s, 1, 2), 2);
+    CHECK_EQ(cellNotes(*s, 2, 1), 1);
+    // The restored game has no undo history (saves stay small).
+    CHECK(!s->find("canUndo")->asBool());
+  }
+  std::error_code ec;
+  std::filesystem::remove_all(shared, ec);
+}
+
+void testPauseStopsTimer(Fixture& f) {
+  loadSpec(f);
+  std::this_thread::sleep_for(std::chrono::milliseconds(150));
+  double t1 = timerMsOf(f);
+  CHECK_MSG(t1 >= 100.0, "timer did not run: " + std::to_string(t1));
+  // Bad bodies.
+  CHECK_EQ(postJson(f, "/api/pause", "{}").status, 400);
+  CHECK_EQ(postJson(f, "/api/pause", R"({"paused":"yes"})").status, 400);
+  // Paused: the timer must stand still.
+  Result p = postJson(f, "/api/pause", R"({"paused":true})");
+  CHECK_EQ(p.status, 200);
+  Value pv = parseBody(p, "pause");
+  CHECK(pv.find("paused")->asBool());
+  double t2 = timerMsOf(f);
+  std::this_thread::sleep_for(std::chrono::milliseconds(200));
+  double t3 = timerMsOf(f);
+  CHECK_MSG(t3 == t2,
+            "paused timer moved: " + std::to_string(t2) + " -> " +
+                std::to_string(t3));
+  // Resumed: it runs again.
+  CHECK_EQ(postJson(f, "/api/pause", R"({"paused":false})").status, 200);
+  double t4 = timerMsOf(f);
+  std::this_thread::sleep_for(std::chrono::milliseconds(150));
+  double t5 = timerMsOf(f);
+  CHECK_MSG(t5 > t4, "timer did not resume after unpause");
 }
 
 void testHintEndpoint(Fixture& f) {
@@ -690,6 +768,7 @@ int main() {
     testUndoRedo(f);
     testRestart(f);
     testTimerAdvances(f);
+    testPauseStopsTimer(f);
     testHintEndpoint(f);
     testCheckEndpoint(f);
     testRedRunExplains(f);
@@ -700,6 +779,7 @@ int main() {
     testBadRequests(f);
     testGenerate(f);
   }
+  testAutosaveRestores();
   // A server without any bundled puzzles must cope too.
   {
     Fixture empty(19600, false);

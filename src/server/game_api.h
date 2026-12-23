@@ -48,7 +48,9 @@ struct GenJob {
 
 class GameApi {
  public:
-  explicit GameApi(std::string puzzlesDir);
+  // savePath: when non-empty, the in-progress game is written to this
+  // file after every change and restored on startup (autosave).
+  explicit GameApi(std::string puzzlesDir, std::string savePath = "");
   ~GameApi();
 
   // Handles one request whose target starts with /api/. Never throws:
@@ -76,6 +78,8 @@ class GameApi {
   HttpResponse handleHint(const json::Value& body);
   HttpResponse handleCheck(const json::Value& body);
   HttpResponse handleSolve(const json::Value& body);
+  HttpResponse handlePause(const json::Value& body);
+  HttpResponse dispatchLocked(const HttpRequest& req);  // mu_ held
   HttpResponse handleGenerate(const json::Value& body);
   HttpResponse handleGenerateCancel(const json::Value& body);
   HttpResponse handleGenerateStatus();
@@ -84,6 +88,8 @@ class GameApi {
   void runGenerateJob(unsigned long long id, int size, DifficultyLevel target,
                       unsigned int seed, long long timeLimitMs);
   json::Value genJobValue() const;
+  void restoreSavedGame();  // constructor only; mu_ held or not yet shared
+  void persistLocked() const;  // mu_ held
 
   // Loads a bundled puzzle by id into the game. Returns an error response
   // when the id is unknown or the file is broken.
@@ -107,7 +113,9 @@ class GameApi {
   std::optional<GameState> game_;
   std::string currentId_;
   std::string currentDifficulty_;
+  std::string savePath_;
   std::chrono::steady_clock::time_point lastTick_;
+  bool paused_ = false;  // set by the page when the tab is hidden
 
   // Generation: one job at a time. genMu_ guards gen_; the worker never
   // holds both mutexes at once, so no lock order can deadlock.

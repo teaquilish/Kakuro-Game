@@ -6,6 +6,7 @@
 
 #include <csignal>
 #include <cstdlib>
+#include <filesystem>
 #include <fstream>
 #include <iostream>
 #include <string>
@@ -108,6 +109,10 @@ int main(int argc, char** argv) {
   kakuro::ServerConfig cfg;
   cfg.webDir = webDir;
   cfg.puzzlesDir = puzzlesDir;
+  // Autosave lives next to the puzzles directory (save.kakuro, gitignored).
+  cfg.savePath =
+      (std::filesystem::absolute(puzzlesDir).parent_path() / "save.kakuro")
+          .string();
 
   kakuro::Server server;
   g_server = &server;

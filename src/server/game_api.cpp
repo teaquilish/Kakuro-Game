@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <filesystem>
+#include <fstream>
 
 #include "core/board.h"
 #include "core/helpers.h"
@@ -29,16 +30,41 @@ bool isPostEndpoint(const std::string& path) {
          path == "/api/notes" || path == "/api/notes/auto" ||
          path == "/api/undo" || path == "/api/redo" ||
          path == "/api/restart" || path == "/api/hint" ||
-         path == "/api/check" || path == "/api/solve";
+         path == "/api/check" || path == "/api/solve" ||
+         path == "/api/pause";
 }
 
 }  // namespace
 
-GameApi::GameApi(std::string puzzlesDir)
+GameApi::GameApi(std::string puzzlesDir, std::string savePath)
     : puzzlesDir_(std::move(puzzlesDir)),
       rng_(std::random_device{}()),
+      savePath_(std::move(savePath)),
       lastTick_(std::chrono::steady_clock::now()) {
   scanLibrary();
+  restoreSavedGame();
+}
+
+// Brings back the autosaved game, if there is a readable one. A broken
+// save file is ignored: a fresh start is better than a crash.
+void GameApi::restoreSavedGame() {
+  if (savePath_.empty()) return;
+  std::ifstream in(savePath_, std::ios::binary);
+  if (!in) return;
+  std::string data((std::istreambuf_iterator<char>(in)),
+                   std::istreambuf_iterator<char>());
+  std::string err;
+  auto gs = GameState::deserialize(data, &err);
+  if (!gs.has_value()) return;
+  game_ = std::move(*gs);
+  currentId_ = "saved";
+  currentDifficulty_ = "";
+}
+
+void GameApi::persistLocked() const {
+  if (savePath_.empty() || !game_.has_value()) return;
+  std::ofstream out(savePath_, std::ios::binary);
+  if (out) out << game_->serialize();
 }
 
 GameApi::~GameApi() {
@@ -101,8 +127,12 @@ void GameApi::tickLocked() {
       std::chrono::duration_cast<std::chrono::milliseconds>(now - lastTick_)
           .count();
   lastTick_ = now;
-  // The timer does not run while the puzzle is won.
-  if (game_.has_value() && delta > 0 && !game_->won()) {
+  // A single delta never bills more than a few seconds: machine sleep
+  // must not count as play time.
+  if (delta > 5000) delta = 5000;
+  // The timer does not run while the puzzle is won, nor while the page
+  // asked for a pause (tab hidden).
+  if (game_.has_value() && delta > 0 && !game_->won() && !paused_) {
     game_->addElapsedMs(delta);
   }
 }
@@ -110,7 +140,14 @@ void GameApi::tickLocked() {
 HttpResponse GameApi::handle(const HttpRequest& req) {
   std::lock_guard<std::mutex> lock(mu_);
   tickLocked();
+  HttpResponse res = dispatchLocked(req);
+  // Autosave: every successful change is on disk right away, so a
+  // restart never loses the game in progress.
+  if (req.method == "POST" && res.status == 200) persistLocked();
+  return res;
+}
 
+HttpResponse GameApi::dispatchLocked(const HttpRequest& req) {
   const std::string& path = req.target;
 
   if (path == "/api/state") {
@@ -185,6 +222,7 @@ HttpResponse GameApi::handle(const HttpRequest& req) {
   if (path == "/api/hint") return handleHint(body);
   if (path == "/api/check") return handleCheck(body);
   if (path == "/api/solve") return handleSolve(body);
+  if (path == "/api/pause") return handlePause(body);
   return jsonReply(404, errorJson("unknown endpoint"));
 }
 
@@ -454,6 +492,21 @@ HttpResponse GameApi::handleSolve(const json::Value& body) {
   } else {
     return jsonReply(400, errorJson("mode must be \"fill\" or \"step\""));
   }
+  out.set("state", stateValue());
+  return jsonReply(200, out);
+}
+
+// The page calls this when the tab becomes hidden or visible again; while
+// paused the timer simply does not advance (tickLocked).
+HttpResponse GameApi::handlePause(const json::Value& body) {
+  const json::Value* p = body.find("paused");
+  if (p == nullptr || p->type != json::Type::Bool) {
+    return jsonReply(400, errorJson("missing field \"paused\" (bool)"));
+  }
+  paused_ = p->asBool();
+  json::Value out = json::Value::makeObject();
+  out.set("ok", yes(true));
+  out.set("paused", yes(paused_));
   out.set("state", stateValue());
   return jsonReply(200, out);
 }
