@@ -30,9 +30,19 @@ add_library(kakuro_core
 target_include_directories(kakuro_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
 target_compile_features(kakuro_core PUBLIC cxx_std_20)
 
-# --- main program (server added in phase 6) ---
+# --- main program ---
 add_executable(kakuro src/main.cpp)
-target_link_libraries(kakuro PRIVATE kakuro_core)
+target_link_libraries(kakuro PRIVATE kakuro_server)
+
+# --- server library ---
+add_library(kakuro_server
+  src/server/json.cpp
+  src/server/sockets.cpp
+  src/server/http.cpp
+  src/server/server.cpp
+)
+target_include_directories(kakuro_server PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
+target_link_libraries(kakuro_server PUBLIC kakuro_core Threads::Threads)
 
 # --- tests ---
 enable_testing()
@@ -59,3 +69,15 @@ add_test(NAME logic COMMAND test_logic)
 add_executable(test_helpers tests/test_helpers.cpp)
 target_link_libraries(test_helpers PRIVATE kakuro_core)
 add_test(NAME helpers COMMAND test_helpers)
+
+add_executable(test_json tests/test_json.cpp)
+target_link_libraries(test_json PRIVATE kakuro_server)
+add_test(NAME json COMMAND test_json)
+
+add_executable(test_http tests/test_http.cpp)
+target_link_libraries(test_http PRIVATE kakuro_server)
+add_test(NAME http COMMAND test_http)
+
+add_executable(test_server tests/test_server.cpp)
+target_link_libraries(test_server PRIVATE kakuro_server)
+add_test(NAME server COMMAND test_server)

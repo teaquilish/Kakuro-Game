@@ -1,7 +1,7 @@
 # PROGRESS
 
 ## Current phase
-Phase 5 done. Moving to Phase 6 (website: server, JSON, game requests, page).
+Phase 6 in progress: step 1 (server transport layer) done.
 
 ## Done
 - Phase 0-4 (see git log): repo, board/parser, combinations/rules, solver,
@@ -16,13 +16,22 @@ Phase 5 done. Moving to Phase 6 (website: server, JSON, game requests, page).
   step-by-step solve (logic moves with explanations, honest fallback),
   auto notes (keeps player notes unless overwrite). `src/core/analyzer.{h,cpp}`
   — difficulty by techniques needed. Tests: test_logic (41), test_helpers (98).
-  ctest 6/6 green, zero warnings.
+- Phase 6 step 1: `src/server/json.{h,cpp}` (defensive reader/writer, 64-depth
+  limit, surrogate pairs, strict numbers), `src/server/sockets.{h,cpp}`
+  (loopback-only bind, port-range fallback, timeouts), `src/server/http.{h,cpp}`
+  (request parse, response build, fixed content types), `src/server/server.cpp`
+  (thread-per-connection, Host/Origin checks, fixed file list, header/body
+  size limits, recv timeouts, stop pipe) and `src/main.cpp` (finds web/puzzles
+  dirs, opens browser, Ctrl+C stop). Tests: test_json (42), test_http (51),
+  test_server (42, real sockets incl. broken/hostile requests, port fallback,
+  concurrency). ctest 9/9 green, zero warnings.
 
 ## Next step
-- Phase 6 step 1: `src/server/json.{h,cpp}` (small reader/writer) and
-  `src/server/sockets.{h,cpp}` + `src/server/http.{h,cpp}` + `src/server/server.{h,cpp}`
-  (HTTP/1.1 on 127.0.0.1, Host/Origin checks, fixed file list, size/time limits,
-  port fallback), with tests/test_server.cpp sending real requests incl. broken ones.
+- Phase 6 step 2: `src/server/game_api.{h,cpp}` — the game request endpoints
+  from DESIGN.md (state, puzzles list, load, new, digit, notes, undo, redo,
+  restart, hint, check, solve, notes/auto, generate + cancel + status), with a
+  GameState holder protected by a mutex and tests/test_game_api.cpp driving
+  the endpoints through the real server.
 
 ## Decisions
 - Working directory: `/home/yurii/Documents/Kakuro_game/kakuro`. Everything stays inside it.
@@ -43,6 +52,12 @@ Phase 5 done. Moving to Phase 6 (website: server, JSON, game requests, page).
   (partial engine help does not block a player win). Recorded here and in DESIGN.
 - Renamed helpers' solve result struct to FillSolutionResult (collided with
   solver's SolveResult enum).
+- Server: one thread per connection, request limit 8 KiB headers / 64 KiB body,
+  5 s recv timeout, `Connection: close` (no keep-alive). Host must be
+  127.0.0.1/localhost with the server's own port; POST additionally requires
+  same-origin Origin. Static serving uses a fixed target→filename list only.
+- HTTP parser accepts any method token; the router answers 405 for non-GET on
+  static paths. parseHttpRequest resets the request struct (safe to reuse).
 
 ## Known problems
 - Analyzer thresholds untested against real generated puzzles (phase 7).
