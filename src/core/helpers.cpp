@@ -1,0 +1,442 @@
+#include "core/helpers.h"
+
+#include <algorithm>
+#include <cstdint>
+#include <sstream>
+
+#include "core/combinations.h"
+#include "core/logic.h"
+#include "core/rules.h"
+#include "core/solver.h"
+
+namespace kakuro {
+namespace {
+
+std::string cellName(const Board& board, int idx) {
+  return kakuroCellName(board, idx);
+}
+
+// All cells of a run, as a vector.
+std::vector<int> runCells(const Board& board, int runIndex) {
+  return board.runs()[static_cast<size_t>(runIndex)].cells;
+}
+
+// The run with the fewest still-valid combinations (the most constrained
+// area), used when the engine is stuck but the position is solvable.
+int mostConstrainedRun(const Board& board) {
+  int best = -1;
+  size_t bestCount = SIZE_MAX;
+  for (int ri = 0; ri < static_cast<int>(board.runs().size()); ++ri) {
+    const Run& run = board.runs()[static_cast<size_t>(ri)];
+    uint16_t used = 0;
+    for (int idx : run.cells) {
+      int d = board.cells()[static_cast<size_t>(idx)].digit;
+      if (d > 0) used = static_cast<uint16_t>(used | (1u << (d - 1)));
+    }
+    size_t count = 0;
+    for (uint16_t m : combinationsFor(run.sum, static_cast<int>(run.cells.size()))) {
+      if ((m & used) == used) ++count;
+    }
+    if (count < bestCount) {
+      bestCount = count;
+      best = ri;
+    }
+  }
+  return best;
+}
+
+// Entered digits that differ from the solution (0 counts as "not wrong").
+std::vector<int> wrongDigitsVs(const Board& board, const Board& solution) {
+  std::vector<int> wrong;
+  for (int idx = 0; idx < static_cast<int>(board.cells().size()); ++idx) {
+    const Cell& c = board.cells()[static_cast<size_t>(idx)];
+    if (c.kind != CellKind::White || c.digit == 0) continue;
+    int solDigit =
+        solution.cells()[static_cast<size_t>(idx)].digit;
+    if (solDigit != 0 && c.digit != solDigit) wrong.push_back(idx);
+  }
+  return wrong;
+}
+
+}  // namespace
+
+HintResult giveHint(GameState& gs, int level) {
+  HintResult result;
+  if (level < 1 || level > 3) {
+    result.message = "Hint level must be 1, 2 or 3.";
+    return result;
+  }
+  const Board& board = gs.board();
+
+  // 1) A mistake on the board: say so instead of hinting on top of it.
+  LogicEngine engine(board);
+  std::string why;
+  if (engine.broken(&why)) {
+    result.message = "There is a mistake on the board: " + why +
+                     " Fix it first (Check position can help).";
+    return result;
+  }
+
+  // 2) Entered digits that cannot be completed: say so as well.
+  auto posCheck = solveBoard(board, 200000);
+  if (posCheck.result == SolveResult::None) {
+    result.message =
+        "The entered digits cannot lead to a solution. Use Check position "
+        "to find the wrong cells.";
+    return result;
+  }
+
+  // 3) Ask the logic engine.
+  auto analysis = analyzeNext(board);
+  if (!analysis.problem.empty()) {
+    result.message = "There is a mistake on the board: " + analysis.problem;
+    return result;
+  }
+
+  if (analysis.forced.has_value()) {
+    const LogicStep& step = *analysis.forced;
+    if (level == 1) {
+      result.ok = true;
+      // Point at the whole run, not just the cell.
+      result.cells = runCells(board, step.runIndex);
+      std::ostringstream msg;
+      msg << "Look at the highlighted run around cell "
+          << cellName(board, step.cell) << ".";
+      result.message = msg.str();
+      return result;
+    }
+    if (level == 2) {
+      result.ok = true;
+      result.cells = step.cells;
+      std::ostringstream msg;
+      for (const LogicStep& chainStep : analysis.chain) {
+        msg << chainStep.reason << " ";
+      }
+      msg << step.reason;
+      result.message = msg.str();
+      return result;
+    }
+    // Level 3: fill the digit as an undoable move.
+    int r = board.rowOf(step.cell);
+    int c = board.colOf(step.cell);
+    if (!gs.setDigit(r, c, step.digit)) {
+      result.message = "Could not fill the digit (the cell changed?).";
+      return result;
+    }
+    result.ok = true;
+    result.cells = step.cells;
+    result.fillCell = step.cell;
+    result.fillDigit = step.digit;
+    std::ostringstream msg;
+    msg << step.reason << " Filled it in.";
+    result.message = msg.str();
+    return result;
+  }
+
+  // 4) No simple technique applies. Fall back to the solver.
+  result.cells = runCells(board, mostConstrainedRun(board));
+  if (level == 1) {
+    result.ok = true;
+    result.message =
+        "No simple rule applies right now. Look at the highlighted run: it "
+        "has the fewest options left.";
+    return result;
+  }
+  if (level == 2) {
+    result.ok = true;
+    result.message =
+        "No simple technique remains for this position; it needs trial and "
+        "deeper reasoning. The highlighted run has the fewest options.";
+    return result;
+  }
+  // Level 3: fill a digit from the solution.
+  if (posCheck.result == SolveResult::Limit || !posCheck.solution.has_value()) {
+    result.message = "Could not work out the next digit in time.";
+    return result;
+  }
+  const Board& solution = *posCheck.solution;
+  int target = -1;
+  for (int idx = 0; idx < static_cast<int>(board.cells().size()); ++idx) {
+    const Cell& c = board.cells()[static_cast<size_t>(idx)];
+    if (c.kind == CellKind::White && c.digit == 0 &&
+        solution.cells()[static_cast<size_t>(idx)].digit != 0) {
+      target = idx;
+      break;
+    }
+  }
+  if (target < 0) {
+    result.message = "The grid is already full.";
+    return result;
+  }
+  int digit = solution.cells()[static_cast<size_t>(target)].digit;
+  if (!gs.setDigit(board.rowOf(target), board.colOf(target), digit)) {
+    result.message = "Could not fill the digit.";
+    return result;
+  }
+  result.ok = true;
+  result.fillCell = target;
+  result.fillDigit = digit;
+  std::ostringstream msg;
+  msg << "No simple rule forces a digit here, so the solution needs " << digit
+      << " at " << cellName(board, target) << " (deeper reasoning). Filled it in.";
+  result.message = msg.str();
+  return result;
+}
+
+PositionCheckResult checkPosition(const GameState& gs, int level,
+                                  long long nodeLimit) {
+  PositionCheckResult result;
+  const Board& board = gs.board();
+
+  // Visible rule violations are an immediate dead end.
+  for (int ri = 0; ri < static_cast<int>(board.runs().size()); ++ri) {
+    const Run& run = board.runs()[static_cast<size_t>(ri)];
+    RunStatus s = runStatus(board, run);
+    if (!runStatusIsBad(s)) continue;
+    result.verdict = PositionVerdict::DeadEnd;
+    std::ostringstream msg;
+    msg << "Dead end: ";
+    switch (s) {
+      case RunStatus::Duplicate:
+        msg << "the " << kakuroRunName(board, run)
+            << " run has the same digit twice.";
+        break;
+      case RunStatus::SumTooLarge:
+        msg << "the digits in the " << kakuroRunName(board, run)
+            << " run already add up to more than " << run.sum << ".";
+        break;
+      default:
+        msg << "the " << kakuroRunName(board, run)
+            << " run is full but its digits do not add up to " << run.sum << ".";
+        break;
+    }
+    result.message = msg.str();
+    if (level >= 2) result.areaCells = runCells(board, ri);
+    if (level >= 3) result.wrongCells = runCells(board, ri);
+    return result;
+  }
+
+  auto outcome = solveBoard(board, nodeLimit);
+  switch (outcome.result) {
+    case SolveResult::Unique:
+    case SolveResult::Multiple:
+      result.verdict = PositionVerdict::Solvable;
+      result.message =
+          outcome.result == SolveResult::Unique
+              ? "Still solvable: the entered digits can be completed in "
+                "exactly one way."
+              : "Still solvable: the entered digits can be completed in more "
+                "than one way.";
+      return result;
+    case SolveResult::Limit:
+      result.verdict = PositionVerdict::Uncertain;
+      result.message = "Could not tell in time.";
+      return result;
+    case SolveResult::None:
+      break;  // dead end, handled below
+  }
+
+  // Dead end without a visible violation: find which entered digits block
+  // completion by blanking them one at a time and re-solving.
+  result.verdict = PositionVerdict::DeadEnd;
+  result.message = "Dead end: with the current digits the puzzle cannot be "
+                   "completed.";
+  std::vector<int> entered;
+  for (int idx = 0; idx < static_cast<int>(board.cells().size()); ++idx) {
+    const Cell& c = board.cells()[static_cast<size_t>(idx)];
+    if (c.kind == CellKind::White && c.digit != 0) entered.push_back(idx);
+  }
+  if (level >= 2) result.areaCells = entered;
+  if (level < 3) return result;
+
+  Board probe = board;
+  std::vector<bool> blanked(probe.cells().size(), false);
+  for (int idx : entered) {
+    if (blanked[static_cast<size_t>(idx)]) continue;
+    int r = probe.rowOf(idx);
+    int c = probe.colOf(idx);
+    probe.cell(r, c).digit = 0;
+    auto retry = solveBoard(probe, 100000);
+    if (retry.result != SolveResult::None) {
+      result.wrongCells.push_back(idx);
+      blanked[static_cast<size_t>(idx)] = true;  // keep it blanked for later probes
+    } else {
+      probe.cell(r, c).digit = board.cells()[static_cast<size_t>(idx)].digit;
+    }
+  }
+  if (result.wrongCells.empty()) {
+    result.message +=
+        " No single digit is clearly wrong; the mistake involves several "
+        "cells in the highlighted area.";
+  } else {
+    result.message += " These cells are likely wrong:";
+    for (int idx : result.wrongCells) result.message += " " + cellName(board, idx);
+    result.message += ".";
+  }
+  return result;
+}
+
+FillSolutionResult fillSolution(GameState& gs) {
+  FillSolutionResult result;
+  auto outcome = solveBoard(gs.puzzle(), 1000000);
+  if (outcome.result != SolveResult::Unique || !outcome.solution.has_value()) {
+    result.error = "This puzzle does not have exactly one solution, so it "
+                   "cannot be filled automatically.";
+    return result;
+  }
+  const Board& solution = *outcome.solution;
+  result.wrongCells = wrongDigitsVs(gs.board(), solution);
+
+  std::vector<CellChange> changes;
+  for (int idx = 0; idx < static_cast<int>(gs.board().cells().size()); ++idx) {
+    const Cell& c = gs.board().cells()[static_cast<size_t>(idx)];
+    if (c.kind != CellKind::White) continue;
+    int solDigit = solution.cells()[static_cast<size_t>(idx)].digit;
+    if (c.digit == solDigit && c.notes == 0) continue;
+    CellChange ch;
+    ch.cell = idx;
+    ch.oldDigit = c.digit;
+    ch.newDigit = solDigit;
+    ch.oldNotes = c.notes;
+    ch.newNotes = 0;
+    changes.push_back(ch);
+  }
+  if (!changes.empty() && !gs.applyChanges(changes)) {
+    result.error = "Could not apply the solution.";
+    return result;
+  }
+  gs.setRevealed(true);
+  std::ostringstream msg;
+  msg << "Grid filled with the solution.";
+  if (!result.wrongCells.empty()) {
+    msg << " " << result.wrongCells.size() << " of your digits were wrong.";
+  } else {
+    msg << " None of your digits were wrong.";
+  }
+  msg << " Solving does not count as a win; undo is available.";
+  result.message = msg.str();
+  result.ok = true;
+  return result;
+}
+
+StepSolveResult stepSolve(GameState& gs) {
+  StepSolveResult result;
+  if (puzzleComplete(gs.board())) {
+    result.ok = true;
+    result.explanation = "The puzzle is already complete.";
+    result.solved = true;
+    return result;
+  }
+
+  LogicEngine engine(gs.board());
+  std::string why;
+  if (engine.broken(&why)) {
+    result.error = "Fix the mistake first: " + why;
+    return result;
+  }
+
+  auto analysis = analyzeNext(gs.board());
+  if (!analysis.problem.empty()) {
+    result.error = "Fix the mistake first: " + analysis.problem;
+    return result;
+  }
+
+  const LogicStep* step = nullptr;
+  if (analysis.forced.has_value()) {
+    step = &*analysis.forced;
+  } else {
+    // No simple technique: fall back to the solver and explain honestly.
+    auto outcome = solveBoard(gs.board(), 300000);
+    if (outcome.result == SolveResult::None) {
+      result.error =
+          "The current digits cannot be completed. Use Check position.";
+      return result;
+    }
+    if (!outcome.solution.has_value()) {
+      result.error = "Could not find the next move in time.";
+      return result;
+    }
+    const Board& solution = *outcome.solution;
+    int target = -1;
+    for (int idx = 0; idx < static_cast<int>(gs.board().cells().size()); ++idx) {
+      const Cell& c = gs.board().cells()[static_cast<size_t>(idx)];
+      if (c.kind == CellKind::White && c.digit == 0 &&
+          solution.cells()[static_cast<size_t>(idx)].digit != 0) {
+        target = idx;
+        break;
+      }
+    }
+    if (target < 0) {
+      result.error = "The grid is already full.";
+      return result;
+    }
+    int digit = solution.cells()[static_cast<size_t>(target)].digit;
+    if (!gs.setDigit(gs.board().rowOf(target), gs.board().colOf(target), digit)) {
+      result.error = "Could not apply the move.";
+      return result;
+    }
+    result.ok = true;
+    result.fromLogic = false;
+    result.cell = target;
+    result.digit = digit;
+    std::ostringstream msg;
+    msg << "No simple rule forces a digit here. The solution needs " << digit
+        << " at " << cellName(gs.board(), target) << ".";
+    if (!analysis.chain.empty()) msg << " (" << analysis.chain.back().reason << ")";
+    result.explanation = msg.str();
+    result.solved = puzzleComplete(gs.board());
+    if (result.solved) gs.setRevealed(true);
+    return result;
+  }
+
+  // Logic-forced move.
+  int r = gs.board().rowOf(step->cell);
+  int c = gs.board().colOf(step->cell);
+  if (!gs.setDigit(r, c, step->digit)) {
+    result.error = "Could not apply the move.";
+    return result;
+  }
+  result.ok = true;
+  result.cell = step->cell;
+  result.digit = step->digit;
+  std::ostringstream msg;
+  for (const LogicStep& chainStep : analysis.chain) msg << chainStep.reason << " ";
+  msg << step->reason;
+  result.explanation = msg.str();
+  result.solved = puzzleComplete(gs.board());
+  if (result.solved) gs.setRevealed(true);
+  return result;
+}
+
+AutoNotesResult autoNotes(GameState& gs, bool overwrite) {
+  AutoNotesResult result;
+  const Board& board = gs.board();
+  auto cand = baseCandidates(board);
+  std::vector<CellChange> changes;
+  for (int idx = 0; idx < static_cast<int>(board.cells().size()); ++idx) {
+    const Cell& c = board.cells()[static_cast<size_t>(idx)];
+    if (c.kind != CellKind::White || c.digit != 0) continue;
+    uint16_t want = cand[static_cast<size_t>(idx)];
+    if (c.notes == want) continue;
+    if (c.notes != 0 && !overwrite) {
+      // The player's own notes: keep them and report that asking is needed.
+      result.wouldOverwrite = true;
+      result.overwriteCells.push_back(idx);
+      continue;
+    }
+    CellChange ch;
+    ch.cell = idx;
+    ch.oldNotes = c.notes;
+    ch.newNotes = want;
+    changes.push_back(ch);
+    result.filledCells.push_back(idx);
+  }
+  if (!changes.empty() && !gs.applyChanges(changes)) {
+    result.error = "Could not apply the notes.";
+    return result;
+  }
+  result.ok = true;
+  return result;
+}
+
+}  // namespace kakuro

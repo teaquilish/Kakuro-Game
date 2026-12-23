@@ -1,52 +1,50 @@
 # PROGRESS
 
 ## Current phase
-Phase 4 done. Moving to Phase 5 (helpers: logic engine, hints, position check,
-solve, step-by-step solve, automatic notes).
+Phase 5 done. Moving to Phase 6 (website: server, JSON, game requests, page).
 
 ## Done
-- Phase 0: repo, SPEC.md, PROGRESS.md, .gitignore.
-- Phase 1: CMake (C++20, warnings, CTest), board model, parser with full validation,
-  test framework, parser tests with the three exact spec cases. 107 checks.
-- Phase 2: combinations (9-bit masks, lazy table), rules (RunStatus, puzzleComplete,
-  flaggedCells), tests incl. the four exact spec combination checks. 46 checks.
-- Phase 3: solver (combination-mask narrowing, MRV backtracking, None/Unique/
-  Multiple/Limit, node limit, stops at two solutions). 71 checks.
-- Phase 4: `src/core/gamestate.{h,cpp}` — digit entry (entering a digit clears that
-  cell's notes in the same move), pencil notes, unlimited undo/redo via a move
-  list of CellChange batches, restart, server-driven timer, win detection with
-  win time, revealed flag (solve does not count as a win), self-contained
-  save/load (KAKURO1 text format with embedded puzzle). `tests/test_gamestate.cpp`
-  130 checks. ctest 4/4 green, zero warnings. `DESIGN.md` written (one page:
-  layout, controls, helper features, API list, 5 ranked extras, decisions).
+- Phase 0-4 (see git log): repo, board/parser, combinations/rules, solver,
+  game state + DESIGN.md. All tested.
+- Phase 5: `src/core/logic.{h,cpp}` — logic engine with techniques 1-3
+  (single candidate / unique run combination, hidden single, naked pair/triple
+  over all cell groups), persistent candidate state, plain-language reasons,
+  `broken()` detection, `baseCandidates()`. `src/core/helpers.{h,cpp}` —
+  hints (3 levels, mistake-aware, solver fallback when engine stuck),
+  position check (solvable/dead-end/uncertain, blame search for wrong cells),
+  fill solution (one undoable move, wrong digits marked, revealed flag),
+  step-by-step solve (logic moves with explanations, honest fallback),
+  auto notes (keeps player notes unless overwrite). `src/core/analyzer.{h,cpp}`
+  — difficulty by techniques needed. Tests: test_logic (41), test_helpers (98).
+  ctest 6/6 green, zero warnings.
 
 ## Next step
-- Phase 5: write `src/core/logic.{h,cpp}` — the step-by-step human-technique
-  engine (forced digits from run combinations, cells with one candidate, digits
-  ruled out by the crossing run, naked pairs), returning cells involved + result
-  + plain-language reason. Then hints (3 levels), position check, solve/step,
-  auto notes, each with tests.
+- Phase 6 step 1: `src/server/json.{h,cpp}` (small reader/writer) and
+  `src/server/sockets.{h,cpp}` + `src/server/http.{h,cpp}` + `src/server/server.{h,cpp}`
+  (HTTP/1.1 on 127.0.0.1, Host/Origin checks, fixed file list, size/time limits,
+  port fallback), with tests/test_server.cpp sending real requests incl. broken ones.
 
 ## Decisions
 - Working directory: `/home/yurii/Documents/Kakuro_game/kakuro`. Everything stays inside it.
 - OS tested on: Linux (GCC 16.2.1, CMake 4.5.2). Will confirm in README.
 - git user.name is `teaquilish` (for MIT LICENSE per section 6).
-- Parser: tokens must be `#`, `.`, or `D\A` with D/A decimal integers >= 1 if present
-  (no leading zeros); grid max 32x32 (kMaxDim); comments `;` and blank lines skipped.
-- White cells may never sit in row 0 or column 0 (no clue cell possible there); the
-  parser reports this as "no across/down clue". This matches the spec's example grids.
-- `boardToText` writes puzzle format only (white cells always "."), digits/notes are
-  serialized separately by game state in phase 4.
-- Test framework: header-only, RUN_TEST macro prints ok/FAIL per test, suite summary
-  line, exit code 1 on any failure.
-- Build type defaults to Release; I build with -DCMAKE_BUILD_TYPE=Debug locally.
-- Combinations table: lazy singleton, all 502 subsets of size 2..9 of digits 1..9.
-- RunStatus priority: Duplicate > SumTooLarge > WrongSum > Partial/Empty/Complete.
-- Solver default node limit 1,000,000; MRV tie-break is first cell in scan order
-  (deterministic, needed for reproducible generation).
-- Game state: undo history is a vector of Move (batched CellChange); new action
-  after undo truncates the redo tail; save files do not contain history (documented
-  in DESIGN.md); `revealed` is sticky until restart; timer is server-driven.
+- Parser: tokens `#`, `.`, `D\A` (D/A >= 1 if present, no leading zeros); max 32x32;
+  `;` comments; white cells never in row 0 / column 0.
+- `boardToText` writes puzzle format only; game state serializes digits/notes/timer.
+- Test framework: header-only CHECK/CHECK_EQ/RUN_TEST, exit code 1 on failure.
+- Solver default node limit 1,000,000; deterministic MRV tie-break.
+- Game state: batched CellChange moves; save files exclude undo history;
+  `revealed` sticky until restart; server-driven timer.
+- Logic engine technique numbering: 1 = single candidate / unique combination,
+  2 = hidden single, 3 = naked pair/triple. Analyzer rating: Hard if engine
+  stuck or > 60 steps; Medium if technique 3 used or > 25 steps; else Easy.
+  (Thresholds to be tuned against generated puzzles in phase 7.)
+- Step-solve sets `revealed` only when the grid becomes complete via the engine
+  (partial engine help does not block a player win). Recorded here and in DESIGN.
+- Renamed helpers' solve result struct to FillSolutionResult (collided with
+  solver's SolveResult enum).
 
 ## Known problems
-- None yet.
+- Analyzer thresholds untested against real generated puzzles (phase 7).
+- Logic engine tests cover technique 1 heavily; techniques 2/3 get integration
+  coverage via the generator fuzz in phase 7 (soundness vs unique solutions).

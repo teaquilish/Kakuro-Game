@@ -23,6 +23,9 @@ add_library(kakuro_core
   src/core/rules.cpp
   src/core/solver.cpp
   src/core/gamestate.cpp
+  src/core/logic.cpp
+  src/core/helpers.cpp
+  src/core/analyzer.cpp
 )
 target_include_directories(kakuro_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
 target_compile_features(kakuro_core PUBLIC cxx_std_20)
@@ -48,3 +51,11 @@ add_test(NAME solver COMMAND test_solver)
 add_executable(test_gamestate tests/test_gamestate.cpp)
 target_link_libraries(test_gamestate PRIVATE kakuro_core)
 add_test(NAME gamestate COMMAND test_gamestate)
+
+add_executable(test_logic tests/test_logic.cpp)
+target_link_libraries(test_logic PRIVATE kakuro_core)
+add_test(NAME logic COMMAND test_logic)
+
+add_executable(test_helpers tests/test_helpers.cpp)
+target_link_libraries(test_helpers PRIVATE kakuro_core)
+add_test(NAME helpers COMMAND test_helpers)
