@@ -1,7 +1,8 @@
 # PROGRESS
 
 ## Current phase
-Phase 3 done. Moving to Phase 4 (game state and design).
+Phase 4 done. Moving to Phase 5 (helpers: logic engine, hints, position check,
+solve, step-by-step solve, automatic notes).
 
 ## Done
 - Phase 0: repo, SPEC.md, PROGRESS.md, .gitignore.
@@ -9,21 +10,22 @@ Phase 3 done. Moving to Phase 4 (game state and design).
   test framework, parser tests with the three exact spec cases. 107 checks.
 - Phase 2: combinations (9-bit masks, lazy table), rules (RunStatus, puzzleComplete,
   flaggedCells), tests incl. the four exact spec combination checks. 46 checks.
-- Phase 3: `src/core/solver.{h,cpp}` — combination-mask candidate narrowing, MRV
-  backtracking, incremental propagation with assign/undo, results
-  None/Unique/Multiple/Limit (Limit is its own result, never Unique), node limit,
-  stops after two solutions, entered digits stay fixed, input board untouched.
-  `tests/test_solver.cpp`: spec unique/multiple/invalid cases, partial entry,
-  silently-wrong digit, limit behaviour, solution validity. 71 checks.
-  ctest 3/3 green, zero warnings.
-- Fixed during phase 3: acrossRunOf/downRunOf now index the unified runs() vector;
-  solver folds entered digits into run state before searching.
+- Phase 3: solver (combination-mask narrowing, MRV backtracking, None/Unique/
+  Multiple/Limit, node limit, stops at two solutions). 71 checks.
+- Phase 4: `src/core/gamestate.{h,cpp}` — digit entry (entering a digit clears that
+  cell's notes in the same move), pencil notes, unlimited undo/redo via a move
+  list of CellChange batches, restart, server-driven timer, win detection with
+  win time, revealed flag (solve does not count as a win), self-contained
+  save/load (KAKURO1 text format with embedded puzzle). `tests/test_gamestate.cpp`
+  130 checks. ctest 4/4 green, zero warnings. `DESIGN.md` written (one page:
+  layout, controls, helper features, API list, 5 ranked extras, decisions).
 
 ## Next step
-- Phase 4: write `src/core/gamestate.{h,cpp}` — digit entry, pencil notes, unlimited
-  undo/redo, restart, timer, save/load of a game in progress — plus
-  tests/test_gamestate.cpp. Then DESIGN.md (one page: layout, helper features,
-  up to 5 ranked extras).
+- Phase 5: write `src/core/logic.{h,cpp}` — the step-by-step human-technique
+  engine (forced digits from run combinations, cells with one candidate, digits
+  ruled out by the crossing run, naked pairs), returning cells involved + result
+  + plain-language reason. Then hints (3 levels), position check, solve/step,
+  auto notes, each with tests.
 
 ## Decisions
 - Working directory: `/home/yurii/Documents/Kakuro_game/kakuro`. Everything stays inside it.
@@ -42,6 +44,9 @@ Phase 3 done. Moving to Phase 4 (game state and design).
 - RunStatus priority: Duplicate > SumTooLarge > WrongSum > Partial/Empty/Complete.
 - Solver default node limit 1,000,000; MRV tie-break is first cell in scan order
   (deterministic, needed for reproducible generation).
+- Game state: undo history is a vector of Move (batched CellChange); new action
+  after undo truncates the redo tail; save files do not contain history (documented
+  in DESIGN.md); `revealed` is sticky until restart; timer is server-driven.
 
 ## Known problems
 - None yet.
