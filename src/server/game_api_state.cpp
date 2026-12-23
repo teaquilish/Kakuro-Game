@@ -96,6 +96,8 @@ json::Value GameApi::stateValue() const {
   s.set("won", yes(gs.won()));
   s.set("winTimeMs", num(static_cast<double>(gs.winTimeMs())));
   s.set("revealed", yes(gs.revealed()));
+  s.set("mistakes", num(static_cast<double>(gs.mistakes())));
+  s.set("hintsUsed", num(static_cast<double>(gs.hintsUsed())));
   s.set("canUndo", yes(gs.canUndo()));
   s.set("canRedo", yes(gs.canRedo()));
   s.set("moveCount", num(static_cast<double>(gs.moveCount())));

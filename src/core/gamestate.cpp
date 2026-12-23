@@ -131,6 +131,8 @@ void GameState::restart() {
   historyPos_ = 0;
   elapsedMs_ = 0;
   winTimeMs_ = 0;
+  mistakes_ = 0;
+  hintsUsed_ = 0;
   revealed_ = false;
 }
 
@@ -154,6 +156,7 @@ std::string GameState::serialize() const {
   out << "PUZZLE\n" << boardToText(puzzle_) << "ENDPUZZLE\n";
   out << "ELAPSED " << elapsedMs_ << "\n";
   out << "REVEALED " << (revealed_ ? 1 : 0) << "\n";
+  out << "SCORE " << mistakes_ << " " << hintsUsed_ << "\n";
   for (int idx = 0; idx < static_cast<int>(board_.cells().size()); ++idx) {
     const Cell& cell = board_.cells()[static_cast<size_t>(idx)];
     if (cell.digit > 0) out << "D " << idx << " " << cell.digit << "\n";
@@ -179,6 +182,8 @@ std::optional<GameState> GameState::deserialize(const std::string& data, std::st
   bool sawPuzzle = false;
   long long elapsed = 0;
   int revealed = 0;
+  long long mistakes = 0;
+  long long hints = 0;
   std::vector<std::pair<int, int>> digits;   // (cell, digit)
   std::vector<std::pair<int, int>> notes;    // (cell, mask)
   while (std::getline(in, line)) {
@@ -204,6 +209,11 @@ std::optional<GameState> GameState::deserialize(const std::string& data, std::st
     }
     if (line.rfind("REVEALED ", 0) == 0) {
       revealed = std::atoi(line.c_str() + 9);
+      continue;
+    }
+    if (line.rfind("SCORE ", 0) == 0) {
+      // Older saves may lack the line; the counters then start at zero.
+      std::sscanf(line.c_str(), "SCORE %lld %lld", &mistakes, &hints);
       continue;
     }
     if (line.rfind("D ", 0) == 0) {
@@ -232,6 +242,8 @@ std::optional<GameState> GameState::deserialize(const std::string& data, std::st
 
   auto state = std::make_optional(GameState(std::move(*puzzle)));
   GameState& gs = *state;
+  gs.mistakes_ = mistakes;
+  gs.hintsUsed_ = hints;
   for (const auto& [cell, digit] : digits) {
     if (cell < 0 || cell >= static_cast<int>(gs.board().cells().size())) {
       return fail("save refers to cell " + std::to_string(cell) + " which does not exist");

@@ -67,6 +67,15 @@ class GameState {
 
   size_t moveCount() const { return history_.size(); }
 
+  // --- session score ---
+  // Counters for the win message. A mistake is a digit entry that makes
+  // one of its runs invalid (the red flag); a hint is any successful
+  // hint request. Restart starts a fresh attempt and clears them.
+  long long mistakes() const { return mistakes_; }
+  long long hintsUsed() const { return hintsUsed_; }
+  void recordMistake() { ++mistakes_; }
+  void recordHint() { ++hintsUsed_; }
+
   // --- save / load ---
   // Self-contained text: embedded puzzle plus digits, notes, timer, flag.
   // Undo history is not part of a save (see DESIGN.md).
@@ -86,6 +95,8 @@ class GameState {
   size_t historyPos_ = 0;  // moves [0, historyPos_) are applied
   long long elapsedMs_ = 0;
   long long winTimeMs_ = 0;
+  long long mistakes_ = 0;
+  long long hintsUsed_ = 0;
   bool revealed_ = false;
 };
 

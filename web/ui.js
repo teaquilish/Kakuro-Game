@@ -105,10 +105,17 @@ const UI = (() => {
 
   function showWin(game) {
     const banner = $("win-banner");
+    let score = "";
+    const hints = game.hintsUsed || 0;
+    const mistakes = game.mistakes || 0;
+    if (hints > 0) score += " · " + hints + (hints === 1 ? " hint" : " hints");
+    if (mistakes > 0) {
+      score += " · " + mistakes + (mistakes === 1 ? " mistake" : " mistakes");
+    }
     banner.textContent = "Solved! Your time: " + fmtTime(game.winTimeMs) +
-        "  (close with Esc)";
+        score + "  (close with Esc)";
     banner.hidden = false;
-    log("Puzzle solved in " + fmtTime(game.winTimeMs) + ".", "win");
+    log("Puzzle solved in " + fmtTime(game.winTimeMs) + "." + score, "win");
   }
 
   function hideWin() {

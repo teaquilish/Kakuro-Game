@@ -189,6 +189,26 @@ void testBatchMoveIsOneUndo() {
   CHECK(gs.board().cell(1, 1).digit != 0);
 }
 
+void testScoreCounters() {
+  GameState gs = specGame();
+  gs.recordMistake();
+  gs.recordMistake();
+  gs.recordHint();
+  CHECK_EQ(gs.mistakes(), 2);
+  CHECK_EQ(gs.hintsUsed(), 1);
+  // The counters survive a save/load round trip…
+  std::string err;
+  auto back = GameState::deserialize(gs.serialize(), &err);
+  CHECK(back.has_value());
+  if (!back) return;
+  CHECK_EQ(back->mistakes(), 2);
+  CHECK_EQ(back->hintsUsed(), 1);
+  // …and a restart starts a fresh attempt.
+  gs.restart();
+  CHECK_EQ(gs.mistakes(), 0);
+  CHECK_EQ(gs.hintsUsed(), 0);
+}
+
 void testSaveLoadRoundTrip() {
   GameState gs = specGame();
   gs.setDigit(1, 1, 1);
@@ -240,6 +260,7 @@ int main() {
   RUN_TEST(testWinAndWinTime);
   RUN_TEST(testRevealedDoesNotCountAsWin);
   RUN_TEST(testBatchMoveIsOneUndo);
+  RUN_TEST(testScoreCounters);
   RUN_TEST(testSaveLoadRoundTrip);
   RUN_TEST(testSaveLoadInvalid);
   return tf::summary();

@@ -7,6 +7,7 @@
 #include "core/board.h"
 #include "core/helpers.h"
 #include "core/parser.h"
+#include "core/rules.h"
 #include "server/api_support.h"
 
 namespace kakuro {
@@ -314,6 +315,18 @@ HttpResponse GameApi::handleDigit(const json::Value& body) {
       return jsonReply(400, errorJson("could not change that cell"));
     }
   }
+  if (digit > 0) {
+    // A digit entry that turns any of its runs red counts as a mistake.
+    const int idx = row * board.cols() + col;
+    for (const Run& run : board.runs()) {
+      const bool inRun =
+          std::find(run.cells.begin(), run.cells.end(), idx) != run.cells.end();
+      if (inRun && runStatusIsBad(runStatus(board, run))) {
+        game_->recordMistake();
+        break;
+      }
+    }
+  }
   return stateResponse();
 }
 
@@ -419,6 +432,9 @@ HttpResponse GameApi::handleHint(const json::Value& body) {
     return jsonReply(400, errorJson("hint level must be 1, 2 or 3"));
   }
   HintResult hint = giveHint(*game_, level);
+  // Counted as used whenever the hint said something, including the
+  // "there is a mistake on the board" answer (ok stays false there).
+  if (hint.ok || !hint.message.empty()) game_->recordHint();
   json::Value out = json::Value::makeObject();
   out.set("ok", yes(hint.ok));
   out.set("message", str(hint.message));

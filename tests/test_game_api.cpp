@@ -362,6 +362,29 @@ void testTimerAdvances(Fixture& f) {
   CHECK(s->find("timerMs")->asNumber() >= 100.0);
 }
 
+// The session score: mistakes and hints are counted, restart clears them.
+void testScoreCounters(Fixture& f) {
+  loadSpec(f);
+  postJson(f, "/api/digit", R"({"row":1,"col":1,"digit":2})");
+  postJson(f, "/api/digit", R"({"row":1,"col":2,"digit":2})");
+  postJson(f, "/api/hint", R"({"level":1})");
+  Result r = test_client::get(f.port(), "/api/state");
+  Value v = parseBody(r, "state");
+  const Value* s = stateOf(v);
+  CHECK(s != nullptr);
+  if (s == nullptr) return;
+  CHECK(s->find("mistakes")->asNumber() >= 1.0);
+  CHECK(s->find("hintsUsed")->asNumber() >= 1.0);
+  postJson(f, "/api/restart", "");
+  Result r2 = test_client::get(f.port(), "/api/state");
+  Value v2 = parseBody(r2, "state");
+  const Value* s2 = stateOf(v2);
+  CHECK(s2 != nullptr);
+  if (s2 == nullptr) return;
+  CHECK_EQ(s2->find("mistakes")->asNumber(), 0.0);
+  CHECK_EQ(s2->find("hintsUsed")->asNumber(), 0.0);
+}
+
 // Autosave: a restart brings the game in progress back.
 void testAutosaveRestores() {
   const std::string shared = makeTempDir();
@@ -772,6 +795,7 @@ int main() {
     testHintEndpoint(f);
     testCheckEndpoint(f);
     testRedRunExplains(f);
+    testScoreCounters(f);
     testSolveFill(f);
     testSolveStep(f);
     testAutoNotesEndpoint(f);

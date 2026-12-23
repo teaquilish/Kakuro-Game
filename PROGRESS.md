@@ -128,10 +128,18 @@ DESIGN.md extras), one at a time.
   come back, no undo history). Verified live: killed the server, started
   it again, digits and timer restored. ctest 12/12.
 
+- Phase 8 fix 4 (weakest point 4, = extra 4): session score — GameState
+  counts mistakes (a digit entry that turns a run red) and hints used
+  (any hint answer, including the mistake warning); the win banner and
+  log show "· N hints · M mistakes"; restart clears the counters; the
+  counters ride along in saves ("SCORE" line, old saves default to 0).
+  Tests: test_gamestate (counters, round trip, restart), test_game_api
+  (duplicate + hint counted, restart clears). ctest 12/12.
+
 ## Next step
-- Phase 8 fix 4 (weakest point 4, = extra 4): mistakes and hints counters
-  in the win message (GameState counters, state JSON, win banner text;
-  tests).
+- Phase 8 fix 5 (weakest point 5, = extra 5): printable puzzle — print
+  stylesheet (grid clean, no digits/notes, no UI chrome) + a Print button;
+  verify as far as headless Firefox allows.
 
 ## Decisions
 - Working directory: `/home/yurii/Documents/Kakuro_game/kakuro`. Everything stays inside it.
