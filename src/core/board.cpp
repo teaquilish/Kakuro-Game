@@ -28,6 +28,7 @@ bool Board::buildRuns(std::string* error) {
   }
 
   // Across runs: a clue with clueAcross > 0 starts a run to its right.
+  // acrossRunOf/downRunOf store indices into the unified runs_ vector.
   for (int r = 0; r < rows_; ++r) {
     for (int c = 0; c < cols_; ++c) {
       const Cell& cell = cells_[index(r, c)];
@@ -47,8 +48,9 @@ bool Board::buildRuns(std::string* error) {
             << " covers a run of " << len << " cells; runs must have 2 to 9 cells";
         return fail(msg.str());
       }
-      // Every cell of the run points at this same across run index.
-      for (int idx : run.cells) acrossRunOf_[idx] = static_cast<int>(acrossRuns_.size());
+      int runId = static_cast<int>(runs_.size());
+      // Every cell of the run points at this same run id.
+      for (int idx : run.cells) acrossRunOf_[idx] = runId;
       acrossRuns_.push_back(run);
       runs_.push_back(run);
     }
@@ -74,7 +76,8 @@ bool Board::buildRuns(std::string* error) {
             << " covers a run of " << len << " cells; runs must have 2 to 9 cells";
         return fail(msg.str());
       }
-      for (int idx : run.cells) downRunOf_[idx] = static_cast<int>(downRuns_.size());
+      int runId = static_cast<int>(runs_.size());
+      for (int idx : run.cells) downRunOf_[idx] = runId;
       downRuns_.push_back(run);
       runs_.push_back(run);
     }

@@ -21,6 +21,7 @@ add_library(kakuro_core
   src/core/parser.cpp
   src/core/combinations.cpp
   src/core/rules.cpp
+  src/core/solver.cpp
 )
 target_include_directories(kakuro_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
 target_compile_features(kakuro_core PUBLIC cxx_std_20)
@@ -38,3 +39,7 @@ add_test(NAME parser COMMAND test_parser)
 add_executable(test_rules tests/test_rules.cpp)
 target_link_libraries(test_rules PRIVATE kakuro_core)
 add_test(NAME rules COMMAND test_rules)
+
+add_executable(test_solver tests/test_solver.cpp)
+target_link_libraries(test_solver PRIVATE kakuro_core)
+add_test(NAME solver COMMAND test_solver)
