@@ -128,6 +128,42 @@ void testRunStatusDuplicate() {
   CHECK_EQ(kakuro::runStatus(board, runIdx), RunStatus::Duplicate);
 }
 
+void testRunExplanation() {
+  Board board = specBoard();
+  board.cell(1, 1).digit = 2;
+  board.cell(1, 2).digit = 2;
+  int dupRun = board.acrossRunOf(1, 1);
+  CHECK_EQ(kakuro::runExplanation(board, board.runs()[static_cast<size_t>(dupRun)],
+                                  RunStatus::Duplicate),
+           std::string("Two 2s in the 3-across run; a digit can appear "
+                       "only once."));
+
+  board = specBoard();
+  board.cell(2, 1).digit = 3;
+  board.cell(2, 2).digit = 2;  // 3+2 = 5 > 4
+  int largeRun = board.acrossRunOf(2, 1);
+  CHECK(kakuro::runExplanation(board, board.runs()[static_cast<size_t>(largeRun)],
+                               RunStatus::SumTooLarge)
+            .find("already add up to 5, more than the clue") !=
+        std::string::npos);
+
+  board = specBoard();
+  board.cell(2, 1).digit = 1;
+  board.cell(2, 2).digit = 2;  // filled, but 3 != 4
+  int wrongRun = board.acrossRunOf(2, 1);
+  CHECK(kakuro::runExplanation(board, board.runs()[static_cast<size_t>(wrongRun)],
+                               RunStatus::WrongSum)
+            .find("adds up to 3, but the clue is 4") != std::string::npos);
+
+  // Not-bad statuses have no explanation.
+  board = specBoard();
+  board.cell(1, 1).digit = 1;
+  int partialRun = board.acrossRunOf(1, 1);
+  CHECK_EQ(kakuro::runExplanation(board, board.runs()[static_cast<size_t>(partialRun)],
+                                  RunStatus::Partial),
+           std::string(""));
+}
+
 void testRunStatusSumTooLarge() {
   Board board = specBoard();
   int runIdx = board.acrossRunOf(2, 1);  // clue 4
@@ -197,6 +233,7 @@ int main() {
   RUN_TEST(testMaskHelpers);
   RUN_TEST(testRunStatusEmptyAndPartial);
   RUN_TEST(testRunStatusDuplicate);
+  RUN_TEST(testRunExplanation);
   RUN_TEST(testRunStatusSumTooLarge);
   RUN_TEST(testRunStatusWrongSumAndComplete);
   RUN_TEST(testPuzzleComplete);

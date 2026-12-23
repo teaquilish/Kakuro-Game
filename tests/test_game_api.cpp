@@ -555,6 +555,31 @@ void testBadRequests(Fixture& f) {
   CHECK_EQ(test_client::get(f.port(), "/api/nothing").status, 404);
 }
 
+// A red run must carry the rules engine's plain-language reason.
+void testRedRunExplains(Fixture& f) {
+  loadSpec(f);
+  postJson(f, "/api/digit", R"({"row":1,"col":1,"digit":2})");
+  postJson(f, "/api/digit", R"({"row":1,"col":2,"digit":2})");
+  Result r = test_client::get(f.port(), "/api/state");
+  Value v = parseBody(r, "state");
+  const Value* s = stateOf(v);
+  CHECK(s != nullptr);
+  if (s == nullptr) return;
+  bool found = false;
+  for (const Value& run : s->find("runs")->asArray()) {
+    if (run.find("status")->asString() != "duplicate") continue;
+    const Value* why = run.find("reason");
+    CHECK(why != nullptr);
+    if (why != nullptr) {
+      CHECK(why->asString().find("Two 2s in the 3-across run") !=
+            std::string::npos);
+    }
+    found = true;
+  }
+  CHECK(found);
+  postJson(f, "/api/restart", "");  // leave a clean board for later tests
+}
+
 void testGenerate(Fixture& f) {
   // --- validation ---
   CHECK_EQ(postJson(f, "/api/generate", "{}").status, 400);
@@ -667,6 +692,7 @@ int main() {
     testTimerAdvances(f);
     testHintEndpoint(f);
     testCheckEndpoint(f);
+    testRedRunExplains(f);
     testSolveFill(f);
     testSolveStep(f);
     testAutoNotesEndpoint(f);

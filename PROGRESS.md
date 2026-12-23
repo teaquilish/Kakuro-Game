@@ -106,9 +106,17 @@ DESIGN.md extras), one at a time.
   These map 1:1 onto the DESIGN.md extras 3, 1, 2, 4, 5 — fixing them
   builds the extras, each finished and tested.
 
+- Phase 8 fix 1 (weakest point 1, = DESIGN extra 3): bad runs explain
+  themselves — `runExplanation()` in rules (plain language for duplicate /
+  sum-too-large / wrong-sum), carried in the state as `reason`, shown in
+  red under the run header in the panel. Tests: test_rules
+  (testRunExplanation, exact strings), test_game_api (duplicate run
+  carries the reason). Verified with a headless screenshot. ctest 12/12.
+
 ## Next step
-- Phase 8: fix weakest point 1 — explain bad runs (core `runExplanation`
-  in rules, carried in state, shown in the runs panel; tests).
+- Phase 8 fix 2 (weakest point 2, = extra 1): pause the timer while the
+  tab is hidden — `POST /api/pause`, page sends it on visibilitychange,
+  server skips accumulation while paused (also cap deltas); tests.
 
 ## Decisions
 - Working directory: `/home/yurii/Documents/Kakuro_game/kakuro`. Everything stays inside it.

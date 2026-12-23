@@ -47,6 +47,34 @@ bool puzzleComplete(const Board& board) {
   return true;
 }
 
+std::string runExplanation(const Board& board, const Run& run,
+                           RunStatus status) {
+  const std::string dir = run.horizontal ? "across" : "down";
+  const std::string clue = std::to_string(run.sum) + "-" + dir;
+  int sum = 0;
+  uint16_t seen = 0;
+  for (int idx : run.cells) {
+    int d = board.cell(board.rowOf(idx), board.colOf(idx)).digit;
+    if (d == 0) continue;
+    uint16_t bit = static_cast<uint16_t>(1) << (d - 1);
+    if (status == RunStatus::Duplicate && (seen & bit)) {
+      return "Two " + std::to_string(d) + "s in the " + clue +
+             " run; a digit can appear only once.";
+    }
+    seen |= bit;
+    sum += d;
+  }
+  if (status == RunStatus::SumTooLarge) {
+    return "The entered digits of the " + clue + " run already add up to " +
+           std::to_string(sum) + ", more than the clue.";
+  }
+  if (status == RunStatus::WrongSum) {
+    return "The " + clue + " run adds up to " + std::to_string(sum) +
+           ", but the clue is " + std::to_string(run.sum) + ".";
+  }
+  return "";
+}
+
 std::vector<int> flaggedCells(const Board& board) {
   std::vector<int> flagged;
   for (const Run& run : board.runs()) {

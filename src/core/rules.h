@@ -3,6 +3,7 @@
 // The rules live here in C++ only; the web page never re-implements them.
 
 #include <cstdint>
+#include <string>
 #include <vector>
 
 #include "core/board.h"
@@ -36,5 +37,11 @@ bool puzzleComplete(const Board& board);
 // Flat indices of white cells that belong to a run with a bad status
 // (duplicate, sum too large, wrong sum). Used to mark cells in red.
 std::vector<int> flaggedCells(const Board& board);
+
+// Plain-language explanation of a bad run status ("two 4s in the 12-across
+// run"), for the page to show next to the red flag. Empty for statuses
+// that are not bad.
+std::string runExplanation(const Board& board, const Run& run,
+                           RunStatus status);
 
 }  // namespace kakuro

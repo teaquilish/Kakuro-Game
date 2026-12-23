@@ -150,6 +150,13 @@ const UI = (() => {
       h.textContent = run.sum + " " + (run.horizontal ? "across" : "down") +
           " · " + run.cells.length + " cells";
       block.appendChild(h);
+      if (run.reason) {
+        // The rules engine's plain-language explanation of the red flag.
+        const why = document.createElement("p");
+        why.className = "run-reason";
+        why.textContent = run.reason;
+        block.appendChild(why);
+      }
 
       const fitsSet = new Set((run.fits || []).map((f) => f.join(",")));
       const list = document.createElement("ul");

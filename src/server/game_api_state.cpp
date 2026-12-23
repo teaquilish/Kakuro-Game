@@ -68,6 +68,10 @@ json::Value GameApi::stateValue() const {
     v.set("clueCol", num(run.clueCol));
     v.set("cells", intArray(run.cells));
     v.set("status", str(statusName(statuses[i])));
+    if (runStatusIsBad(statuses[i])) {
+      // "Why is this red?" — the rules engine explains it here, once.
+      v.set("reason", str(runExplanation(board, run, statuses[i])));
+    }
     uint16_t used = 0;
     for (int idx : run.cells) {
       int d = board.cells()[static_cast<size_t>(idx)].digit;
