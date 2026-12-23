@@ -86,6 +86,10 @@ the number pad behaves like the keyboard. Everything reachable by keyboard alone
 5. **Printable puzzle** — a print stylesheet that outputs the current puzzle
    clean (no digits) for offline play.
 
+Status (phase 8): all five built, finished and tested — they are also the
+five weakest points fixed after the critical review (PROGRESS.md). None
+dropped: each survived review as worth its cost.
+
 ## Decisions recorded here
 
 - Undo history is not part of a save file: saves stay small and robust; a

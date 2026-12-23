@@ -384,6 +384,21 @@ main {
 .log-item.hint { border-left-color: var(--log-hint); color: var(--log-hint); }
 .log-item.win { border-left-color: var(--log-win); color: var(--log-win); font-weight: 600; }
 
+/* --- print: a clean puzzle for offline play ------------------------------------------ */
+
+@media print {
+  #topbar, #panel, #numpad, #gen-bar, #status, #offline-banner,
+  #win-banner, dialog { display: none !important; }
+  body { background: #fff; }
+  #grid-area { margin: 0 auto; }
+  #grid { border-color: #000; background: #000; }
+  .cell.white { background: #fff; }
+  .cell.clue { background: #fff; }
+  .clue-down, .clue-across { color: #000; }
+  /* The puzzle prints clean: no digits, no pencil notes. */
+  .digit, .notes { display: none !important; }
+}
+
 /* --- win banner and dialog ---------------------------------------------------------- */
 
 #win-banner {

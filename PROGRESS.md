@@ -1,8 +1,7 @@
 # PROGRESS
 
 ## Current phase
-Phase 8 in progress: review done; fixing the five weakest points (the
-DESIGN.md extras), one at a time.
+Phase 8 done (review + five fixes/extras). Moving to Phase 9 (polish).
 
 ## Done
 - Phase 0-4 (see git log): repo, board/parser, combinations/rules, solver,
@@ -136,10 +135,20 @@ DESIGN.md extras), one at a time.
   Tests: test_gamestate (counters, round trip, restart), test_game_api
   (duplicate + hint counted, restart clears). ctest 12/12.
 
+- Phase 8 fix 5 (weakest point 5, = extra 5): printable puzzle — Print
+  button in the helper row; `@media print` hides all chrome and every
+  digit/note so the sheet shows a clean puzzle. Verified structurally
+  (button + rules served, page otherwise unchanged in screenshots); the
+  print *preview* itself could not be rendered: headless Firefox has no
+  print mode and no Chromium is installed — look unchecked, as the spec
+  allows when no browser can do it.
+- Phase 8 review extras: all five DESIGN.md extras are built and tested
+  (they are exactly the five fixes above); none dropped. ctest 12/12,
+  zero warnings.
+
 ## Next step
-- Phase 8 fix 5 (weakest point 5, = extra 5): printable puzzle — print
-  stylesheet (grid clean, no digits/notes, no UI chrome) + a Print button;
-  verify as far as headless Firefox allows.
+- Phase 9: polish — README, LICENSE (MIT, teaquilish), clean-clone build
+  check, final pass over the definition of done in SPEC.md.
 
 ## Decisions
 - Working directory: `/home/yurii/Documents/Kakuro_game/kakuro`. Everything stays inside it.

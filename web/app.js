@@ -486,6 +486,7 @@
   wire("btn-undo", doUndo);
   wire("btn-redo", doRedo);
   wire("btn-restart", doRestart);
+  wire("btn-print", () => window.print());
   wire("pad-clear", clearCell);
   wire("pad-notes", toggleNotes);
   for (const b of document.querySelectorAll(".pad-digit")) {
