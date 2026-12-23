@@ -48,6 +48,10 @@ add_library(kakuro_server
 target_include_directories(kakuro_server PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
 target_link_libraries(kakuro_server PUBLIC kakuro_core Threads::Threads)
 
+# --- tools (offline helpers, not part of the server) ---
+add_executable(bundle_puzzles tools/bundle_puzzles.cpp)
+target_link_libraries(bundle_puzzles PRIVATE kakuro_core)
+
 # --- tests ---
 enable_testing()
 add_executable(test_parser tests/test_parser.cpp)
@@ -93,3 +97,9 @@ add_test(NAME game_api COMMAND test_game_api)
 add_executable(test_generator tests/test_generator.cpp)
 target_link_libraries(test_generator PRIVATE kakuro_core)
 add_test(NAME generator COMMAND test_generator)
+
+add_executable(test_bundled tests/test_bundled.cpp)
+target_compile_definitions(test_bundled PRIVATE
+  KAKURO_PUZZLES_DIR="${CMAKE_CURRENT_SOURCE_DIR}/puzzles")
+target_link_libraries(test_bundled PRIVATE kakuro_core)
+add_test(NAME bundled COMMAND test_bundled)

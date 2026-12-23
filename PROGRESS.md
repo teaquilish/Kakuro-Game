@@ -1,7 +1,7 @@
 # PROGRESS
 
 ## Current phase
-Phase 7 in progress: steps 1-2 done (generator core, generate API + page UI).
+Phase 7 in progress: steps 1-3 done (generator, API + UI, bundled puzzles).
 
 ## Done
 - Phase 0-4 (see git log): repo, board/parser, combinations/rules, solver,
@@ -77,12 +77,20 @@ Phase 7 in progress: steps 1-2 done (generator core, generate API + page UI).
   404s) and headless Firefox screenshots (desktop light/dark, phone) —
   bar with progress text visible. Tests: test_game_api now also asserts
   the embedded running job. ctest 11/11, zero warnings.
+- Phase 7 step 3: `tools/bundle_puzzles.cpp` — fixed plan of 15
+  (difficulty, name, size, seed) combinations, seed loop + 60 s per-entry
+  deadline, never overwrites, re-verifies every puzzle (parse back +
+  solver says Unique) before writing. `puzzles/` now holds 5 easy + 5
+  medium + 5 hard, all produced by the generator (nothing copied).
+  `tests/test_bundled.cpp`: every bundled puzzle parses, has exactly one
+  solution, ≥5 per difficulty (34 checks). Verified the page against the
+  real bundle with curl + a headless Firefox screenshot (9x9 medium,
+  light theme). ctest 12/12, zero warnings.
 
 ## Next step
-- Phase 7 step 3: bundle the puzzles — a small `tools/` program that runs
-  the generator with chosen (size, seed) per difficulty and writes
-  `puzzles/easy|medium|hard/*.kakuro` (≥5 each), plus a test that every
-  bundled puzzle parses and has exactly one solution.
+- Phase 8: critical review as a demanding player — walk the whole game
+  (start, play, mistake, every helper, win, generate) with scripted input
+  and screenshots; then up to 5 extras from the DESIGN.md list.
 
 ## Decisions
 - Working directory: `/home/yurii/Documents/Kakuro_game/kakuro`. Everything stays inside it.
