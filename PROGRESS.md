@@ -1,7 +1,8 @@
 # PROGRESS
 
 ## Current phase
-Phase 7 in progress: steps 1-3 done (generator, API + UI, bundled puzzles).
+Phase 8 in progress: review done; fixing the five weakest points (the
+DESIGN.md extras), one at a time.
 
 ## Done
 - Phase 0-4 (see git log): repo, board/parser, combinations/rules, solver,
@@ -87,10 +88,27 @@ Phase 7 in progress: steps 1-3 done (generator, API + UI, bundled puzzles).
   real bundle with curl + a headless Firefox screenshot (9x9 medium,
   light theme). ctest 12/12, zero warnings.
 
+- Phase 8 review (done): scripted playthrough against the real server —
+  load, duplicate-digit mistake (flag + red digits + struck-out combos),
+  hint 1-3 (plain-language reasons; mistake-aware), check 1-3 (dead-end
+  explained), auto notes, undo/redo, full-solution win (banner), generate
+  easy 7x7 → new game, digits in the generated puzzle. Screenshots taken
+  (mistake, win, generated). The five weakest points, in player pain
+  order:
+  1. Red/pink feedback does not explain itself until you run Check —
+     clicking a bad run should say why ("two 4s in the 12-across run").
+  2. The timer keeps counting while the tab is hidden (deltas between
+     requests include the away time).
+  3. Progress is lost when the program restarts (no autosave).
+  4. The win message says nothing about how the game went (hints used,
+     mistakes made).
+  5. No way to print the puzzle for offline play.
+  These map 1:1 onto the DESIGN.md extras 3, 1, 2, 4, 5 — fixing them
+  builds the extras, each finished and tested.
+
 ## Next step
-- Phase 8: critical review as a demanding player — walk the whole game
-  (start, play, mistake, every helper, win, generate) with scripted input
-  and screenshots; then up to 5 extras from the DESIGN.md list.
+- Phase 8: fix weakest point 1 — explain bad runs (core `runExplanation`
+  in rules, carried in state, shown in the runs panel; tests).
 
 ## Decisions
 - Working directory: `/home/yurii/Documents/Kakuro_game/kakuro`. Everything stays inside it.
