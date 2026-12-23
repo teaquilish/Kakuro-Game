@@ -19,6 +19,8 @@ find_package(Threads REQUIRED)
 add_library(kakuro_core
   src/core/board.cpp
   src/core/parser.cpp
+  src/core/combinations.cpp
+  src/core/rules.cpp
 )
 target_include_directories(kakuro_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
 target_compile_features(kakuro_core PUBLIC cxx_std_20)
@@ -32,3 +34,7 @@ enable_testing()
 add_executable(test_parser tests/test_parser.cpp)
 target_link_libraries(test_parser PRIVATE kakuro_core)
 add_test(NAME parser COMMAND test_parser)
+
+add_executable(test_rules tests/test_rules.cpp)
+target_link_libraries(test_rules PRIVATE kakuro_core)
+add_test(NAME rules COMMAND test_rules)
