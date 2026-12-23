@@ -98,6 +98,7 @@ class Solver {
       // Every white cell has a digit: one solution found.
       ++solutionsFound_;
       if (solutionsFound_ == 1) firstSolution_ = board_;
+      if (solutionsFound_ == 2) secondSolution_ = board_;
       return solutionsFound_ >= 2;
     }
 
@@ -166,6 +167,7 @@ class Solver {
     out.result = result;
     out.nodes = nodes_;
     if (firstSolution_.has_value()) out.solution = firstSolution_;
+    if (secondSolution_.has_value()) out.second = secondSolution_;
     return out;
   }
 
@@ -177,6 +179,7 @@ class Solver {
   bool hitLimit_ = false;
   int solutionsFound_ = 0;
   std::optional<Board> firstSolution_;
+  std::optional<Board> secondSolution_;
 };
 
 }  // namespace

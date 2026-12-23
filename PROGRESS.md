@@ -1,7 +1,7 @@
 # PROGRESS
 
 ## Current phase
-Phase 6 done (server, game API, page). Moving to Phase 7 (generator).
+Phase 7 in progress: step 1 (generator core + tests) done.
 
 ## Done
 - Phase 0-4 (see git log): repo, board/parser, combinations/rules, solver,
@@ -46,12 +46,27 @@ Phase 6 done (server, game API, page). Moving to Phase 7 (generator).
   ?theme=dark) inspected as images; timer 0:23 after a page reload proves
   the server-driven clock survives refreshes. ctest 10/10, zero warnings.
 
+- Phase 7 step 1: `src/core/generator.{h,cpp}` — symmetric pattern (density
+  0.38, runs split when longer than 5, connected, 2..9 cells), random fill
+  by backtracking, clues from the fill, uniqueness by solver. The walk:
+  on Multiple, "chase" a different solution as the new fill (seen-board set
+  prevents cycles); fallback single-cell mutation that also avoids seen
+  boards; on Unique-but-wrong-difficulty, mutate and retry. Seed makes it
+  reproducible; time limit and cancel flag always stop it. Solver now also
+  records the second solution (`SolveOutcome::second`) — the generator needs
+  it. Analyzer Medium band retuned after measuring real puzzles: technique 3
+  or > 15 steps (was > 25; measured: 30% of engine-solvable unique puzzles
+  sit in 16..25 steps, technique 3 never fired — Medium was unreachable).
+  Tests: test_generator (fuzz over sizes 4..9 verifies unique solution,
+  clue/solution agreement, text round trip; determinism, cancel, time limit).
+  ctest 11/11, zero warnings.
+
 ## Next step
-- Phase 7: `src/core/generator.{h,cpp}` — symmetric pattern generator,
-  random fill, clue computation, uniqueness via solver, retry on duplicates,
-  seed + time limit, non-blocking and cancellable; then `puzzles/` with at
-  least 5 easy + 5 medium + 5 hard bundled puzzles and a test that every
-  bundled puzzle has exactly one solution.
+- Phase 7 step 2: wire `/api/generate`, `/api/generate/status`,
+  `/api/generate/cancel` in GameApi — a background job thread (one at a
+  time), multi-seed retry inside the deadline, progress = seeds tried and
+  rounds; connect the page's New-from-generator menu (size + difficulty,
+  progress, cancel button); tests through real HTTP.
 
 ## Decisions
 - Working directory: `/home/yurii/Documents/Kakuro_game/kakuro`. Everything stays inside it.
@@ -66,8 +81,8 @@ Phase 6 done (server, game API, page). Moving to Phase 7 (generator).
   `revealed` sticky until restart; server-driven timer.
 - Logic engine technique numbering: 1 = single candidate / unique combination,
   2 = hidden single, 3 = naked pair/triple. Analyzer rating: Hard if engine
-  stuck or > 60 steps; Medium if technique 3 used or > 25 steps; else Easy.
-  (Thresholds to be tuned against generated puzzles in phase 7.)
+  stuck or > 60 steps; Medium if technique 3 used or > 15 steps; else Easy.
+  (Medium threshold tuned in phase 7 against generated puzzles — see Done.)
 - Step-solve sets `revealed` only when the grid becomes complete via the engine
   (partial engine help does not block a player win). Recorded here and in DESIGN.
 - Renamed helpers' solve result struct to FillSolutionResult (collided with
@@ -96,8 +111,12 @@ Phase 6 done (server, game API, page). Moving to Phase 7 (generator).
   computed in JS to fit the viewport.
 
 ## Known problems
-- Analyzer thresholds untested against real generated puzzles (phase 7).
+- Generator difficulty targeting is probabilistic: some (size, seed,
+  difficulty) combinations never converge (e.g. easy at 7x7 seed 1). Tests
+  use measured-good combinations; the API job retries seeds inside its
+  deadline; the bundling tool tries many seeds offline.
 - Logic engine tests cover technique 1 heavily; techniques 2/3 get integration
-  coverage via the generator fuzz in phase 7 (soundness vs unique solutions).
+  coverage via the generator fuzz (analyzer runs them on random unique
+  puzzles) and test_logic/test_helpers.
 - Headless Firefox `--dump-dom` hangs on this page (setInterval polling);
   screenshots work, so DOM checks go through the API tests instead.

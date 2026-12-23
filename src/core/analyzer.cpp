@@ -38,14 +38,15 @@ PuzzleAnalysis analyzePuzzle(const Board& puzzle) {
   auto outcome = solveBoard(puzzle, 2000000);
   analysis.searchNodes = outcome.nodes;
 
-  // Rating rules (see DESIGN.md / PROGRESS.md):
+  // Rating rules (tuned in phase 7 against generated puzzles; see DESIGN.md):
   //  - Hard: the logic engine gets stuck (trial/deeper reasoning needed),
   //    or the solution takes a very long chain of steps.
-  //  - Medium: needs naked pairs/triples (technique 3) or a long chain.
+  //  - Medium: needs naked pairs/triples (technique 3) or a chain longer
+  //    than 15 steps.
   //  - Easy: short chains of simple techniques only.
   if (analysis.needsSearch || steps > 60) {
     analysis.difficulty = DifficultyLevel::Hard;
-  } else if (maxTechnique >= 3 || steps > 25) {
+  } else if (maxTechnique >= 3 || steps > 15) {
     analysis.difficulty = DifficultyLevel::Medium;
   } else {
     analysis.difficulty = DifficultyLevel::Easy;

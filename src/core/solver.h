@@ -18,8 +18,9 @@ enum class SolveResult {
 
 struct SolveOutcome {
   SolveResult result = SolveResult::None;
-  std::optional<Board> solution;  // first solution found, if any
-  long long nodes = 0;            // search nodes visited
+  std::optional<Board> solution;   // first solution found, if any
+  std::optional<Board> second;     // a different solution, when Multiple
+  long long nodes = 0;             // search nodes visited
 };
 
 // Solves the board as-is: already entered digits stay fixed.
