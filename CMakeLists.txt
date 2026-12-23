@@ -1,0 +1,34 @@
+cmake_minimum_required(VERSION 3.20)
+project(kakuro VERSION 1.0.0 LANGUAGES CXX)
+
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+
+if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
+  set(CMAKE_BUILD_TYPE Release CACHE STRING "" FORCE)
+endif()
+
+# Warnings on, and we fix all of them.
+add_compile_options(-Wall -Wextra -Wpedantic)
+
+# The only find_package allowed by the spec: the OS thread library.
+find_package(Threads REQUIRED)
+
+# --- core library (no server dependencies allowed) ---
+add_library(kakuro_core
+  src/core/board.cpp
+  src/core/parser.cpp
+)
+target_include_directories(kakuro_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
+target_compile_features(kakuro_core PUBLIC cxx_std_20)
+
+# --- main program (server added in phase 6) ---
+add_executable(kakuro src/main.cpp)
+target_link_libraries(kakuro PRIVATE kakuro_core)
+
+# --- tests ---
+enable_testing()
+add_executable(test_parser tests/test_parser.cpp)
+target_link_libraries(test_parser PRIVATE kakuro_core)
+add_test(NAME parser COMMAND test_parser)
