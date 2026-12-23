@@ -38,6 +38,10 @@ class GameApi {
   // Number of bundled puzzles found at construction (used by tests).
   size_t librarySize() const;
 
+  // The data the page embeds at startup: {"state": ..., "puzzles": [...]},
+  // so the first paint already shows the grid and the puzzle menu.
+  std::string pageData() const;
+
  private:
   HttpResponse handleState();
   HttpResponse handlePuzzles();
@@ -59,6 +63,7 @@ class GameApi {
 
   // Full game state as JSON (null when no game is loaded).
   json::Value stateValue() const;
+  json::Value puzzleListValue() const;
   // {"ok": true, "state": ...} with the current state.
   HttpResponse stateResponse() const;
   // Advances the timer by the time since the previous request.
@@ -70,7 +75,7 @@ class GameApi {
   std::vector<PuzzleInfo> library_;  // sorted, built once at construction
   std::mt19937 rng_;
 
-  std::mutex mu_;
+  mutable std::mutex mu_;  // guards the game and library, reads included
   std::optional<GameState> game_;
   std::string currentId_;
   std::string currentDifficulty_;

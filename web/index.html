@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Kakuro</title>
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <header id="topbar">
+    <h1>Kakuro</h1>
+    <div id="menu">
+      <label class="menu-label" for="puzzle-select">Puzzle</label>
+      <select id="puzzle-select" aria-label="Choose a bundled puzzle">
+        <option value="">loading…</option>
+      </select>
+      <button id="btn-play" type="button" title="Play the selected puzzle">Play</button>
+      <label class="menu-label" for="new-difficulty">New</label>
+      <select id="new-difficulty" aria-label="Difficulty for a new random puzzle">
+        <option value="easy">easy</option>
+        <option value="medium">medium</option>
+        <option value="hard">hard</option>
+      </select>
+      <button id="btn-new" type="button" title="Start a random puzzle of that difficulty">Random</button>
+    </div>
+    <div id="timer" aria-label="Elapsed time">0:00</div>
+    <button id="btn-theme" type="button" aria-label="Toggle light or dark theme" title="Toggle theme">◐</button>
+  </header>
+
+  <div id="offline-banner" role="alert" hidden>
+    The Kakuro program is not answering. Start it (or refresh the page once it
+    is running) — the game on the server is kept.
+  </div>
+
+  <main>
+    <section id="grid-area" aria-label="Puzzle grid">
+      <div id="grid"></div>
+      <div id="numpad" aria-label="On-screen number pad">
+        <button type="button" class="pad-digit" data-digit="1">1</button>
+        <button type="button" class="pad-digit" data-digit="2">2</button>
+        <button type="button" class="pad-digit" data-digit="3">3</button>
+        <button type="button" class="pad-digit" data-digit="4">4</button>
+        <button type="button" class="pad-digit" data-digit="5">5</button>
+        <button type="button" class="pad-digit" data-digit="6">6</button>
+        <button type="button" class="pad-digit" data-digit="7">7</button>
+        <button type="button" class="pad-digit" data-digit="8">8</button>
+        <button type="button" class="pad-digit" data-digit="9">9</button>
+        <button type="button" id="pad-clear" aria-label="Clear cell" title="Clear (Backspace)">⌫</button>
+        <button type="button" id="pad-notes" aria-pressed="false" aria-label="Toggle notes mode" title="Notes mode (N)">✎</button>
+      </div>
+    </section>
+
+    <aside id="panel" aria-label="Helper panel">
+      <div id="runs-info">
+        <p class="hint-text">Select a cell to see its runs and the digit
+        combinations that still fit.</p>
+      </div>
+
+      <div id="helpers">
+        <div class="helper-row">
+          <label for="hint-level">Hint</label>
+          <select id="hint-level" aria-label="Hint level">
+            <option value="1">1 — where to look</option>
+            <option value="2">2 — why</option>
+            <option value="3">3 — fill the digit</option>
+          </select>
+          <button id="btn-hint" type="button" title="Hint (H)">Hint</button>
+        </div>
+        <div class="helper-row">
+          <button id="btn-check" type="button" title="Is the position still solvable?">Check position</button>
+          <button id="btn-check-area" type="button" hidden>Where to look</button>
+          <button id="btn-check-cells" type="button" hidden>Which cells</button>
+        </div>
+        <div class="helper-row">
+          <button id="btn-solve" type="button" title="Fill the grid with the solution">Solve</button>
+          <button id="btn-step" type="button" title="Explain and apply the next move">Step</button>
+          <button id="btn-auto-notes" type="button" title="Fill possible digits as pencil notes">Auto notes</button>
+        </div>
+        <div class="helper-row">
+          <button id="btn-undo" type="button" title="Undo (Ctrl+Z)">Undo</button>
+          <button id="btn-redo" type="button" title="Redo (Ctrl+Y)">Redo</button>
+          <button id="btn-restart" type="button" title="Restart this puzzle">Restart</button>
+        </div>
+      </div>
+
+      <div id="log" aria-live="polite" aria-label="Hints and explanations"></div>
+    </aside>
+  </main>
+
+  <div id="status" role="status"></div>
+
+  <dialog id="confirm-dialog">
+    <p id="confirm-text"></p>
+    <form method="dialog">
+      <button value="cancel" type="submit">Cancel</button>
+      <button id="confirm-yes" value="yes" type="submit">OK</button>
+    </form>
+  </dialog>
+
+  <div id="win-banner" role="alert" hidden></div>
+
+  <!-- The server embeds the current state here so the first paint already
+       shows the grid; polling keeps it fresh afterwards. -->
+  <script id="initial-state" type="application/json">null</script>
+
+  <script src="/grid.js"></script>
+  <script src="/ui.js"></script>
+  <script src="/app.js"></script>
+</body>
+</html>

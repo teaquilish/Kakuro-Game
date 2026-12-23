@@ -133,6 +133,25 @@ void GameApi::scanLibrary() {
 
 size_t GameApi::librarySize() const { return library_.size(); }
 
+std::string GameApi::pageData() const {
+  std::lock_guard<std::mutex> lock(mu_);
+  json::Value v = json::Value::makeObject();
+  v.set("state", stateValue());
+  v.set("puzzles", puzzleListValue());
+  return json::serialize(v);
+}
+
+json::Value GameApi::puzzleListValue() const {
+  json::Value list = json::Value::makeArray();
+  for (const PuzzleInfo& info : library_) {
+    json::Value p = json::Value::makeObject();
+    p.set("id", str(info.id));
+    p.set("difficulty", str(info.difficulty));
+    list.push(p);
+  }
+  return list;
+}
+
 void GameApi::tickLocked() {
   auto now = std::chrono::steady_clock::now();
   long long delta =
@@ -211,14 +230,7 @@ HttpResponse GameApi::handleState() { return stateResponse(); }
 HttpResponse GameApi::handlePuzzles() {
   json::Value out = json::Value::makeObject();
   out.set("ok", yes(true));
-  json::Value list = json::Value::makeArray();
-  for (const PuzzleInfo& info : library_) {
-    json::Value p = json::Value::makeObject();
-    p.set("id", str(info.id));
-    p.set("difficulty", str(info.difficulty));
-    list.push(p);
-  }
-  out.set("puzzles", list);
+  out.set("puzzles", puzzleListValue());
   return jsonReply(200, out);
 }
 
@@ -513,17 +525,22 @@ json::Value GameApi::stateValue() const {
     v.set("clueCol", num(run.clueCol));
     v.set("cells", intArray(run.cells));
     v.set("status", str(statusName(statuses[i])));
-    // Combinations that still fit the digits entered so far; the page
-    // shows them and strikes out the ones that no longer fit.
+    // Every combination for this clue, and the ones that still fit the
+    // digits entered so far. The page shows all of them and strikes out
+    // the impossible ones; it never computes combinations itself.
     uint16_t used = 0;
     for (int idx : run.cells) {
       int d = board.cells()[static_cast<size_t>(idx)].digit;
       if (d > 0) used = static_cast<uint16_t>(used | (1u << (d - 1)));
     }
+    json::Value combos = json::Value::makeArray();
     json::Value fits = json::Value::makeArray();
-    for (uint16_t mask : combinationsFor(run.sum, static_cast<int>(run.cells.size()))) {
+    for (uint16_t mask :
+         combinationsFor(run.sum, static_cast<int>(run.cells.size()))) {
+      combos.push(intArray(maskToDigits(mask)));
       if ((mask & used) == used) fits.push(intArray(maskToDigits(mask)));
     }
+    v.set("combos", combos);
     v.set("fits", fits);
     runs.push(v);
   }

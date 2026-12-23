@@ -49,7 +49,10 @@ class Fixture {
     namespace fs = std::filesystem;
     dir_ = makeTempDir();
     fs::create_directories(dir_ + "/web");
-    writeText(dir_ + "/web/index.html", "<!doctype html><title>t</title>");
+    writeText(dir_ + "/web/index.html",
+              "<!doctype html><title>t</title>"
+              "<script id=\"initial-state\" type=\"application/json\">"
+              "null</script>");
     if (withPuzzles) {
       fs::create_directories(dir_ + "/puzzles/easy");
       fs::create_directories(dir_ + "/puzzles/medium");
@@ -146,6 +149,14 @@ void testNoGameAtStart(Fixture& f) {
   // Actions need a game.
   Result d = postJson(f, "/api/digit", R"({"row":1,"col":1,"digit":1})");
   CHECK_EQ(d.status, 404);
+
+  // The page embeds state and puzzle list so the first paint works without
+  // waiting for a request.
+  Result page = test_client::get(f.port(), "/");
+  CHECK_EQ(page.status, 200);
+  CHECK(page.body.find("\"state\":null") != std::string::npos);
+  CHECK(page.body.find("\"puzzles\":[{\"id\":\"easy/spec_unique.kakuro\"") !=
+        std::string::npos);
 }
 
 void testPuzzleList(Fixture& f) {
@@ -195,6 +206,9 @@ void testLoadAndState(Fixture& f) {
   for (const Value& run : runs->asArray()) {
     CHECK_EQ(run.find("cells")->asArray().size(), 2u);
     CHECK_EQ(run.find("fits")->asArray().size(), 1u);
+    // Every fitting combination is also in the full list.
+    CHECK(run.find("combos")->asArray().size() >=
+          run.find("fits")->asArray().size());
     CHECK(run.find("status")->asString() == "empty" ||
           run.find("status")->asString() == "partial");
   }
@@ -206,6 +220,11 @@ void testLoadAndState(Fixture& f) {
            std::string("easy/spec_unique.kakuro"));
   CHECK_EQ(s->find("puzzle")->find("difficulty")->asString(),
            std::string("easy"));
+
+  // With a game loaded, the served page embeds the state itself.
+  Result page = test_client::get(f.port(), "/");
+  CHECK_EQ(page.status, 200);
+  CHECK(page.body.find("\"rows\":3") != std::string::npos);
 }
 
 void testDigitFlow(Fixture& f) {

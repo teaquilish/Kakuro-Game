@@ -80,6 +80,26 @@ std::string jsonError(const std::string& message) {
   return json::serialize(v);
 }
 
+// Embeds the current game state into the page's placeholder script tag so
+// the first paint already shows the grid. "</" becomes "<\/", which JSON
+// reads back as "/" — the parsed value is unchanged, but the tag can never
+// be closed early by the data.
+std::string injectGameState(const std::string& html,
+                            const std::string& stateJson) {
+  const std::string open = "id=\"initial-state\" type=\"application/json\">";
+  size_t at = html.find(open);
+  if (at == std::string::npos) return html;
+  size_t start = at + open.size();
+  size_t end = html.find("</script>", start);
+  if (end == std::string::npos) return html;
+  std::string safe = stateJson;
+  for (size_t pos = safe.find("</"); pos != std::string::npos;
+       pos = safe.find("</", pos + 2)) {
+    safe.replace(pos, 2, "<\\/");
+  }
+  return html.substr(0, start) + safe + html.substr(end);
+}
+
 }  // namespace
 
 Server::~Server() {
@@ -264,6 +284,9 @@ HttpResponse Server::serveStatic(const HttpRequest& req) {
   std::ostringstream buf;
   buf << in.rdbuf();
   body = buf.str();
+  if (std::string(fileName) == "index.html") {
+    body = injectGameState(body, api_->pageData());
+  }
   return HttpResponse::file(200, contentTypeForPath(fileName), std::move(body));
 }
 

@@ -1,7 +1,7 @@
 # PROGRESS
 
 ## Current phase
-Phase 6 in progress: steps 1-2 done (transport, game API).
+Phase 6 done (server, game API, page). Moving to Phase 7 (generator).
 
 ## Done
 - Phase 0-4 (see git log): repo, board/parser, combinations/rules, solver,
@@ -33,12 +33,25 @@ Phase 6 in progress: steps 1-2 done (transport, game API).
   flagged cells, flags and history info. `/api/generate*` answers 501 until
   phase 7. Tests: test_game_api (192 checks, full game driven through real
   HTTP incl. a win, wrong-digit solve, auto-notes ask-before-overwrite,
-  broken requests, empty puzzle library). ctest 10/10 green, zero warnings.
+  broken requests, empty puzzle library).
+- Phase 6 step 3: the page — `web/index.html`, `web/style.css`, `web/grid.js`
+  (grid build/update, run highlight, flags, notes, wrong-digit flash),
+  `web/ui.js` (runs panel with struck-through combos, log, timer, dialogs,
+  theme, menu), `web/app.js` (state, keyboard, numpad, all actions),
+  `web/favicon.svg`. Server embeds `{state, puzzles}` into the page at
+  serve time so the first paint shows the grid (also kills the empty-grid
+  flash). Light/dark themes, phone layout with numpad, keyboard-only play.
+  Verified for real: every request with curl against the running server,
+  and headless Firefox screenshots (desktop light, phone, dark via
+  ?theme=dark) inspected as images; timer 0:23 after a page reload proves
+  the server-driven clock survives refreshes. ctest 10/10, zero warnings.
 
 ## Next step
-- Phase 6 step 3: the web page — `web/index.html`, `web/style.css`,
-  `web/app.js`, `web/grid.js`, `web/ui.js`, `web/favicon.svg`: grid first,
-  then input, then all buttons and menus (the DESIGN.md minimum list).
+- Phase 7: `src/core/generator.{h,cpp}` — symmetric pattern generator,
+  random fill, clue computation, uniqueness via solver, retry on duplicates,
+  seed + time limit, non-blocking and cancellable; then `puzzles/` with at
+  least 5 easy + 5 medium + 5 hard bundled puzzles and a test that every
+  bundled puzzle has exactly one solution.
 
 ## Decisions
 - Working directory: `/home/yurii/Documents/Kakuro_game/kakuro`. Everything stays inside it.
@@ -73,7 +86,18 @@ Phase 6 in progress: steps 1-2 done (transport, game API).
   rules). Bundle layout: `puzzles/<difficulty>/*.kakuro`, id =
   `<difficulty>/<filename>`.
 
+- Page: the server injects `{state, puzzles}` JSON into
+  `<script id="initial-state" type="application/json">` when serving
+  index.html (`</` escaped as `<\/`); app.js applies it synchronously, then
+  polls `/api/state` every second (polling also drives the timer).
+- Page theme: saved in localStorage, else system preference; `?theme=dark|light`
+  overrides for one load (used to screenshot the dark theme).
+- Numpad shows under 900px width or on coarse pointers; grid cell size is
+  computed in JS to fit the viewport.
+
 ## Known problems
 - Analyzer thresholds untested against real generated puzzles (phase 7).
 - Logic engine tests cover technique 1 heavily; techniques 2/3 get integration
   coverage via the generator fuzz in phase 7 (soundness vs unique solutions).
+- Headless Firefox `--dump-dom` hangs on this page (setInterval polling);
+  screenshots work, so DOM checks go through the API tests instead.
