@@ -1,0 +1,246 @@
+// Tests for game state: entry, notes, undo/redo, restart, timer, save/load.
+#include <string>
+
+#include "core/gamestate.h"
+#include "core/parser.h"
+#include "test_framework.h"
+
+using kakuro::Board;
+using kakuro::GameState;
+
+namespace {
+
+GameState specGame() {
+  std::string err;
+  auto board = kakuro::parsePuzzleText("# 4\\ 3\\\n\\3 . .\n\\4 . .\n", &err);
+  if (!board) std::cerr << "parse failed: " << err << "\n";
+  return GameState(*board);
+}
+
+void testSetDigit() {
+  GameState gs = specGame();
+  CHECK(gs.setDigit(1, 1, 5));
+  CHECK_EQ(gs.board().cell(1, 1).digit, 5);
+  CHECK_EQ(gs.moveCount(), 1u);
+  // Reject: black cell, clue cell, out of bounds, digit out of range.
+  CHECK(!gs.setDigit(0, 0, 5));
+  CHECK(!gs.setDigit(0, 1, 5));
+  CHECK(!gs.setDigit(9, 9, 5));
+  CHECK(!gs.setDigit(1, 1, 10));
+  CHECK(!gs.setDigit(1, 1, 0 - 1));
+  // Replace an existing digit.
+  CHECK(gs.setDigit(1, 1, 7));
+  CHECK_EQ(gs.board().cell(1, 1).digit, 7);
+  // Clearing with 0.
+  CHECK(gs.setDigit(1, 1, 0));
+  CHECK_EQ(gs.board().cell(1, 1).digit, 0);
+  // Setting the same digit again with no notes is a no-op.
+  CHECK(gs.setDigit(1, 1, 3));
+  CHECK(!gs.setDigit(1, 1, 3));
+  // Moves so far: 5, 7, clear, 3.
+  CHECK_EQ(gs.moveCount(), 4u);
+}
+
+void testNotes() {
+  GameState gs = specGame();
+  CHECK(gs.toggleNote(1, 1, 4));
+  CHECK(gs.toggleNote(1, 1, 7));
+  uint16_t expected = static_cast<uint16_t>((1u << 3) | (1u << 6));
+  CHECK_EQ(gs.board().cell(1, 1).notes, expected);
+  // Toggling 4 off again.
+  CHECK(gs.toggleNote(1, 1, 4));
+  CHECK_EQ(gs.board().cell(1, 1).notes, static_cast<uint16_t>(1u << 6));
+  // Invalid digits.
+  CHECK(!gs.toggleNote(1, 1, 0));
+  CHECK(!gs.toggleNote(1, 1, 10));
+  // Notes only on empty cells.
+  gs.setDigit(1, 2, 2);
+  CHECK(!gs.toggleNote(1, 2, 5));
+  // Clear notes.
+  CHECK(gs.clearNotes(1, 1));
+  CHECK_EQ(gs.board().cell(1, 1).notes, 0);
+  CHECK(!gs.clearNotes(1, 1));  // nothing to clear
+}
+
+void testDigitClearsNotesInOneMove() {
+  GameState gs = specGame();
+  gs.toggleNote(1, 1, 4);
+  gs.setDigit(1, 1, 6);
+  CHECK_EQ(gs.board().cell(1, 1).digit, 6);
+  CHECK_EQ(gs.board().cell(1, 1).notes, 0);
+  // One undo restores both the empty digit and the note.
+  gs.undo();
+  CHECK_EQ(gs.board().cell(1, 1).digit, 0);
+  CHECK_EQ(gs.board().cell(1, 1).notes, static_cast<uint16_t>(1u << 3));
+}
+
+void testUndoRedo() {
+  GameState gs = specGame();
+  CHECK(!gs.canUndo());
+  CHECK(!gs.canRedo());
+  for (int i = 1; i <= 50; ++i) {
+    // Alternate between the two white cells of row 1; digits always differ
+    // from the previous value on the same cell, so every move applies.
+    CHECK(gs.setDigit(1, 1 + (i % 2), (i % 9) + 1));
+  }
+  CHECK_EQ(gs.moveCount(), 50u);
+  // Unlimited undo down to the start.
+  for (int i = 0; i < 50; ++i) gs.undo();
+  CHECK(!gs.canUndo());
+  CHECK(gs.canRedo());
+  CHECK_EQ(gs.board().cell(1, 1).digit, 0);
+  CHECK_EQ(gs.board().cell(1, 2).digit, 0);
+  for (int i = 0; i < 50; ++i) gs.redo();
+  CHECK(!gs.canRedo());
+  CHECK_EQ(gs.moveCount(), 50u);
+}
+
+void testRedoTruncatedByNewMove() {
+  GameState gs = specGame();
+  gs.setDigit(1, 1, 1);
+  gs.setDigit(1, 2, 2);
+  gs.undo();
+  gs.undo();
+  CHECK(gs.canRedo());
+  gs.setDigit(2, 1, 3);
+  CHECK(!gs.canRedo());
+  // A new move after undoing everything drops the old moves.
+  CHECK_EQ(gs.moveCount(), 1u);
+  gs.undo();
+  CHECK_EQ(gs.board().cell(1, 2).digit, 0);
+}
+
+void testRestart() {
+  GameState gs = specGame();
+  gs.setDigit(1, 1, 1);
+  gs.toggleNote(1, 2, 5);
+  gs.addElapsedMs(12345);
+  gs.setRevealed(true);
+  gs.restart();
+  CHECK_EQ(gs.board().cell(1, 1).digit, 0);
+  CHECK_EQ(gs.board().cell(1, 2).notes, 0);
+  CHECK_EQ(gs.elapsedMs(), 0);
+  CHECK(!gs.revealed());
+  CHECK_EQ(gs.moveCount(), 0u);
+  CHECK(!gs.canUndo());
+  // The puzzle clues survive a restart.
+  CHECK_EQ(gs.board().cell(0, 1).clueDown, 4);
+}
+
+void testTimer() {
+  GameState gs = specGame();
+  gs.addElapsedMs(1000);
+  gs.addElapsedMs(500);
+  CHECK_EQ(gs.elapsedMs(), 1500);
+  gs.addElapsedMs(-5);  // ignored
+  CHECK_EQ(gs.elapsedMs(), 1500);
+}
+
+void testWinAndWinTime() {
+  GameState gs = specGame();
+  gs.addElapsedMs(60000);
+  // The unique solution: row 1 = 1 2, row 2 = 3 1.
+  gs.setDigit(1, 1, 1);
+  gs.setDigit(1, 2, 2);
+  gs.setDigit(2, 1, 3);
+  CHECK(!gs.won());
+  gs.setDigit(2, 2, 1);
+  CHECK(gs.won());
+  CHECK_EQ(gs.winTimeMs(), 60000);
+  // Undoing the winning move un-wins.
+  gs.undo();
+  CHECK(!gs.won());
+  // Redoing wins again; win time stays the first completion.
+  gs.redo();
+  CHECK(gs.won());
+}
+
+void testRevealedDoesNotCountAsWin() {
+  GameState gs = specGame();
+  gs.setDigit(1, 1, 1);
+  gs.setDigit(1, 2, 2);
+  gs.setDigit(2, 1, 3);
+  gs.setDigit(2, 2, 1);
+  CHECK(gs.won());
+  gs.setRevealed(true);
+  CHECK(!gs.won());
+  CHECK_EQ(gs.winTimeMs(), 0);
+}
+
+void testBatchMoveIsOneUndo() {
+  GameState gs = specGame();
+  std::vector<kakuro::CellChange> changes;
+  for (int r = 1; r <= 2; ++r) {
+    for (int c = 1; c <= 2; ++c) {
+      kakuro::CellChange ch;
+      ch.cell = gs.board().index(r, c);
+      ch.newDigit = r + c;  // arbitrary distinct-ish digits for the test
+      changes.push_back(ch);
+    }
+  }
+  CHECK(gs.applyChanges(changes));
+  CHECK_EQ(gs.moveCount(), 1u);
+  CHECK(!gs.applyChanges({}));  // empty batch rejected
+  CHECK_EQ(gs.moveCount(), 1u);
+  gs.undo();
+  CHECK_EQ(gs.board().cell(1, 1).digit, 0);
+  CHECK_EQ(gs.board().cell(2, 2).digit, 0);
+  gs.redo();
+  CHECK(gs.board().cell(1, 1).digit != 0);
+}
+
+void testSaveLoadRoundTrip() {
+  GameState gs = specGame();
+  gs.setDigit(1, 1, 1);
+  gs.toggleNote(1, 2, 5);
+  gs.toggleNote(1, 2, 8);
+  gs.addElapsedMs(42000);
+  gs.setRevealed(false);
+  std::string data = gs.serialize();
+  std::string err;
+  auto loaded = GameState::deserialize(data, &err);
+  CHECK_MSG(loaded.has_value(), err);
+  if (!loaded.has_value()) return;
+  CHECK_EQ(loaded->board().cell(1, 1).digit, 1);
+  CHECK_EQ(loaded->board().cell(1, 2).notes, static_cast<uint16_t>((1u << 4) | (1u << 7)));
+  CHECK_EQ(loaded->elapsedMs(), 42000);
+  CHECK(!loaded->revealed());
+  // Puzzle clues survive.
+  CHECK_EQ(loaded->puzzle().cell(0, 1).clueDown, 4);
+  CHECK_EQ(loaded->puzzle().cell(2, 0).clueAcross, 4);
+  // Undo history is not part of a save.
+  CHECK(!loaded->canUndo());
+  CHECK_EQ(loaded->moveCount(), 0u);
+}
+
+void testSaveLoadInvalid() {
+  std::string err;
+  CHECK(!GameState::deserialize("", &err).has_value());
+  CHECK(!GameState::deserialize("garbage\n", &err).has_value());
+  CHECK(!GameState::deserialize("KAKURO1\nPUZZLE\nnot a puzzle\nENDPUZZLE\n", &err).has_value());
+  // Cell out of range.
+  GameState gs = specGame();
+  std::string data = gs.serialize();
+  // Append a D line pointing past the grid.
+  data += "D 999 5\n";
+  CHECK(!GameState::deserialize(data, &err).has_value());
+}
+
+}  // namespace
+
+int main() {
+  tf::currentSuite() = "game state tests";
+  RUN_TEST(testSetDigit);
+  RUN_TEST(testNotes);
+  RUN_TEST(testDigitClearsNotesInOneMove);
+  RUN_TEST(testUndoRedo);
+  RUN_TEST(testRedoTruncatedByNewMove);
+  RUN_TEST(testRestart);
+  RUN_TEST(testTimer);
+  RUN_TEST(testWinAndWinTime);
+  RUN_TEST(testRevealedDoesNotCountAsWin);
+  RUN_TEST(testBatchMoveIsOneUndo);
+  RUN_TEST(testSaveLoadRoundTrip);
+  RUN_TEST(testSaveLoadInvalid);
+  return tf::summary();
+}

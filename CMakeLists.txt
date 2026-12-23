@@ -22,6 +22,7 @@ add_library(kakuro_core
   src/core/combinations.cpp
   src/core/rules.cpp
   src/core/solver.cpp
+  src/core/gamestate.cpp
 )
 target_include_directories(kakuro_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
 target_compile_features(kakuro_core PUBLIC cxx_std_20)
@@ -43,3 +44,7 @@ add_test(NAME rules COMMAND test_rules)
 add_executable(test_solver tests/test_solver.cpp)
 target_link_libraries(test_solver PRIVATE kakuro_core)
 add_test(NAME solver COMMAND test_solver)
+
+add_executable(test_gamestate tests/test_gamestate.cpp)
+target_link_libraries(test_gamestate PRIVATE kakuro_core)
+add_test(NAME gamestate COMMAND test_gamestate)
