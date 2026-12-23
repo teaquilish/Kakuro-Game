@@ -5,10 +5,12 @@
 // Server::serveApi.
 
 #include <atomic>
+#include <memory>
 #include <string>
 #include <thread>
 #include <vector>
 
+#include "server/game_api.h"
 #include "server/http.h"
 
 namespace kakuro {
@@ -42,6 +44,8 @@ class Server {
   const ServerConfig& config() const { return cfg_; }
   // Set by the signal handler path; generators check it to abort early.
   const std::atomic<bool>& stopping() const { return stopping_; }
+  // The game endpoints; valid after start().
+  GameApi& api() { return *api_; }
 
  private:
   void handleConnection(int fd);
@@ -50,6 +54,7 @@ class Server {
   HttpResponse serveApi(const HttpRequest& req);
 
   ServerConfig cfg_;
+  std::unique_ptr<GameApi> api_;
   int listenFd_ = -1;
   int stopPipe_[2] = {-1, -1};
   uint16_t port_ = 0;

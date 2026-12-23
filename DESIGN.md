@@ -66,7 +66,7 @@ the number pad behaves like the keyboard. Everything reachable by keyboard alone
 | `POST /api/undo` / `POST /api/redo` | history |
 | `POST /api/restart` | restart current puzzle |
 | `POST /api/hint` | `{level: 1..3}` |
-| `POST /api/check` | `{level: 1..2}` position check, deeper on dead end |
+| `POST /api/check` | `{level: 1..3}` position check; 2 adds the area, 3 the wrong cells |
 | `POST /api/solve` | `{mode: "fill" \| "step"}` |
 | `POST /api/notes/auto` | `{overwrite: bool}` |
 | `POST /api/generate` | `{size, difficulty, seed?, timeLimitMs?}` → `{jobId}` |

@@ -96,6 +96,7 @@ Server::~Server() {
 
 bool Server::start(const ServerConfig& cfg, std::string* error) {
   cfg_ = cfg;
+  api_ = std::make_unique<GameApi>(cfg_.puzzlesDir);
   if (pipe(stopPipe_) != 0) {
     if (error) *error = std::string("pipe failed: ") + std::strerror(errno);
     return false;
@@ -267,9 +268,7 @@ HttpResponse Server::serveStatic(const HttpRequest& req) {
 }
 
 HttpResponse Server::serveApi(const HttpRequest& req) {
-  // Game endpoints are added in phase 6 step 2 (game_api.cpp).
-  (void)req;
-  return HttpResponse::json(404, "{\"error\":\"unknown endpoint\"}");
+  return api_->handle(req);
 }
 
 }  // namespace kakuro

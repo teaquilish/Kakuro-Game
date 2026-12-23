@@ -39,6 +39,7 @@ add_library(kakuro_server
   src/server/json.cpp
   src/server/sockets.cpp
   src/server/http.cpp
+  src/server/game_api.cpp
   src/server/server.cpp
 )
 target_include_directories(kakuro_server PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
@@ -81,3 +82,7 @@ add_test(NAME http COMMAND test_http)
 add_executable(test_server tests/test_server.cpp)
 target_link_libraries(test_server PRIVATE kakuro_server)
 add_test(NAME server COMMAND test_server)
+
+add_executable(test_game_api tests/test_game_api.cpp)
+target_link_libraries(test_game_api PRIVATE kakuro_server)
+add_test(NAME game_api COMMAND test_game_api)

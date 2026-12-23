@@ -1,0 +1,570 @@
+// End-to-end tests for the game endpoints: a real server, real sockets and
+// real JSON, driving a whole game through the API.
+#include <sys/socket.h>
+#include <unistd.h>
+
+#include <chrono>
+#include <cstdio>
+#include <cstdlib>
+#include <filesystem>
+#include <fstream>
+#include <future>
+#include <string>
+#include <thread>
+
+#include "server/json.h"
+#include "server/server.h"
+#include "test_client.h"
+#include "test_framework.h"
+
+namespace {
+
+using kakuro::json::Type;
+using kakuro::json::Value;
+using kakuro::Server;
+using kakuro::ServerConfig;
+using test_client::Result;
+
+// The spec's unique-solution puzzle. Solution: (1,1)=1, (1,2)=2,
+// (2,1)=3, (2,2)=1.
+const char* kSpecPuzzle =
+    "# 4\\ 3\\\n"
+    "\\3 . .\n"
+    "\\4 . .\n";
+
+std::string makeTempDir() {
+  char tmpl[] = "/tmp/kakuro_api_test_XXXXXX";
+  char* p = ::mkdtemp(tmpl);
+  return p != nullptr ? std::string(p) : std::string();
+}
+
+void writeText(const std::string& path, const std::string& content) {
+  std::ofstream out(path, std::ios::binary);
+  out << content;
+}
+
+class Fixture {
+ public:
+  explicit Fixture(uint16_t base, bool withPuzzles = true) {
+    namespace fs = std::filesystem;
+    dir_ = makeTempDir();
+    fs::create_directories(dir_ + "/web");
+    writeText(dir_ + "/web/index.html", "<!doctype html><title>t</title>");
+    if (withPuzzles) {
+      fs::create_directories(dir_ + "/puzzles/easy");
+      fs::create_directories(dir_ + "/puzzles/medium");
+      writeText(dir_ + "/puzzles/easy/spec_unique.kakuro", kSpecPuzzle);
+      writeText(dir_ + "/puzzles/medium/spec_unique.kakuro", kSpecPuzzle);
+    }
+    cfg_.webDir = dir_ + "/web";
+    cfg_.puzzlesDir = dir_ + "/puzzles";
+    cfg_.portStart = base;
+    cfg_.portEnd = static_cast<uint16_t>(base + 10);
+    std::string err;
+    started_ = server_.start(cfg_, &err);
+    if (!started_) std::cerr << "server start failed: " << err << "\n";
+    future_ = std::async(std::launch::async, [this] { server_.run(); });
+  }
+
+  ~Fixture() {
+    server_.requestStop();
+    if (future_.valid()) future_.wait();
+    std::error_code ec;
+    std::filesystem::remove_all(dir_, ec);
+  }
+
+  Fixture(const Fixture&) = delete;
+  Fixture& operator=(const Fixture&) = delete;
+
+  bool started() const { return started_; }
+  uint16_t port() const { return server_.port(); }
+
+ private:
+  std::string dir_;
+  ServerConfig cfg_;
+  Server server_;
+  std::future<void> future_;
+  bool started_ = false;
+};
+
+// --- response helpers ---------------------------------------------------------
+
+Value parseBody(const Result& r, const char* what) {
+  Value v;
+  std::string err;
+  if (!kakuro::json::parse(r.body, &v, &err)) {
+    std::cerr << what << ": bad JSON: " << err << " body=" << r.body << "\n";
+  }
+  return v;
+}
+
+// The state member of a response, or nullptr when absent/null.
+const Value* stateOf(const Value& resp) {
+  const Value* s = resp.find("state");
+  if (s == nullptr || s->type == Type::Null) return nullptr;
+  return s;
+}
+
+int cellDigit(const Value& state, int r, int c) {
+  const Value* cells = state.find("cells");
+  const Value* cols = state.find("cols");
+  if (cells == nullptr || cols == nullptr) return -1;
+  int idx = r * cols->asInt() + c;
+  if (idx < 0 || idx >= static_cast<int>(cells->asArray().size())) return -1;
+  const Value* digit = cells->asArray()[static_cast<size_t>(idx)].find("digit");
+  return digit != nullptr ? digit->asInt(-1) : -1;
+}
+
+int cellNotes(const Value& state, int r, int c) {
+  const Value* cells = state.find("cells");
+  const Value* cols = state.find("cols");
+  if (cells == nullptr || cols == nullptr) return -1;
+  int idx = r * cols->asInt() + c;
+  if (idx < 0 || idx >= static_cast<int>(cells->asArray().size())) return -1;
+  const Value* notes = cells->asArray()[static_cast<size_t>(idx)].find("notes");
+  return notes != nullptr ? notes->asInt(-1) : -1;
+}
+
+Result postJson(Fixture& f, const std::string& path, const std::string& body) {
+  return test_client::post(f.port(), path, body);
+}
+
+void loadSpec(Fixture& f) {
+  Result r = postJson(f, "/api/load", R"({"id": "easy/spec_unique.kakuro"})");
+  CHECK_EQ(r.status, 200);
+}
+
+// --- tests ----------------------------------------------------------------------
+
+void testNoGameAtStart(Fixture& f) {
+  Result r = test_client::get(f.port(), "/api/state");
+  CHECK_EQ(r.status, 200);
+  Value v = parseBody(r, "state");
+  CHECK(v.find("ok") != nullptr && v.find("ok")->asBool());
+  CHECK(stateOf(v) == nullptr);  // no game yet
+
+  // Actions need a game.
+  Result d = postJson(f, "/api/digit", R"({"row":1,"col":1,"digit":1})");
+  CHECK_EQ(d.status, 404);
+}
+
+void testPuzzleList(Fixture& f) {
+  Result r = test_client::get(f.port(), "/api/puzzles");
+  CHECK_EQ(r.status, 200);
+  Value v = parseBody(r, "puzzles");
+  const Value* list = v.find("puzzles");
+  CHECK(list != nullptr);
+  if (list == nullptr) return;
+  CHECK_EQ(list->asArray().size(), 2u);
+  CHECK_EQ(list->asArray()[0].find("id")->asString(),
+           std::string("easy/spec_unique.kakuro"));
+  CHECK_EQ(list->asArray()[0].find("difficulty")->asString(),
+           std::string("easy"));
+  CHECK_EQ(list->asArray()[1].find("id")->asString(),
+           std::string("medium/spec_unique.kakuro"));
+}
+
+void testLoadAndState(Fixture& f) {
+  loadSpec(f);
+  Result r = test_client::get(f.port(), "/api/state");
+  Value v = parseBody(r, "state");
+  const Value* s = stateOf(v);
+  CHECK(s != nullptr);
+  if (s == nullptr) return;
+  CHECK_EQ(s->find("rows")->asInt(), 3);
+  CHECK_EQ(s->find("cols")->asInt(), 3);
+  CHECK_EQ(s->find("cells")->asArray().size(), 9u);
+  // Cell kinds and clues.
+  const auto& cells = s->find("cells")->asArray();
+  CHECK_EQ(cells[0].find("kind")->asString(), std::string("black"));
+  // (0,1) is "4\": down clue 4, no across clue.
+  CHECK_EQ(cells[1].find("kind")->asString(), std::string("clue"));
+  CHECK_EQ(cells[1].find("clueDown")->asInt(), 4);
+  CHECK_EQ(cells[1].find("clueAcross")->asInt(), 0);
+  // (1,0) is "\3": across clue 3, no down clue.
+  CHECK_EQ(cells[3].find("kind")->asString(), std::string("clue"));
+  CHECK_EQ(cells[3].find("clueAcross")->asInt(), 3);
+  CHECK_EQ(cells[3].find("clueDown")->asInt(), 0);
+  CHECK_EQ(cells[4].find("kind")->asString(), std::string("white"));
+  // Four runs of two cells each; every one currently fits exactly one
+  // combination.
+  const Value* runs = s->find("runs");
+  CHECK(runs != nullptr);
+  if (runs == nullptr) return;
+  CHECK_EQ(runs->asArray().size(), 4u);
+  for (const Value& run : runs->asArray()) {
+    CHECK_EQ(run.find("cells")->asArray().size(), 2u);
+    CHECK_EQ(run.find("fits")->asArray().size(), 1u);
+    CHECK(run.find("status")->asString() == "empty" ||
+          run.find("status")->asString() == "partial");
+  }
+  CHECK(s->find("flagged")->asArray().empty());
+  CHECK(!s->find("won")->asBool());
+  CHECK(!s->find("revealed")->asBool());
+  CHECK(!s->find("canUndo")->asBool());
+  CHECK_EQ(s->find("puzzle")->find("id")->asString(),
+           std::string("easy/spec_unique.kakuro"));
+  CHECK_EQ(s->find("puzzle")->find("difficulty")->asString(),
+           std::string("easy"));
+}
+
+void testDigitFlow(Fixture& f) {
+  loadSpec(f);
+  // Enter the solution digit by digit; the state comes back with each one.
+  Result r = postJson(f, "/api/digit", R"({"row":1,"col":1,"digit":1})");
+  CHECK_EQ(r.status, 200);
+  Value v = parseBody(r, "digit");
+  const Value* s = stateOf(v);
+  CHECK(s != nullptr);
+  if (s == nullptr) return;
+  CHECK_EQ(cellDigit(*s, 1, 1), 1);
+
+  // Same digit again: a harmless no-op, still ok.
+  CHECK_EQ(postJson(f, "/api/digit", R"({"row":1,"col":1,"digit":1})").status,
+           200);
+  // Clearing works.
+  Result cleared =
+      postJson(f, "/api/digit", R"({"row":1,"col":1,"digit":0})");
+  CHECK_EQ(cleared.status, 200);
+  Value cv = parseBody(cleared, "digit clear");
+  CHECK(stateOf(cv) != nullptr);
+  CHECK_EQ(cellDigit(*stateOf(cv), 1, 1), 0);
+
+  // Errors: black cell, out of range, bad digit, missing fields.
+  CHECK_EQ(postJson(f, "/api/digit", R"({"row":0,"col":0,"digit":1})").status,
+           400);
+  CHECK_EQ(postJson(f, "/api/digit", R"({"row":9,"col":0,"digit":1})").status,
+           400);
+  CHECK_EQ(postJson(f, "/api/digit", R"({"row":1,"col":1,"digit":10})").status,
+           400);
+  CHECK_EQ(postJson(f, "/api/digit", R"({"row":1,"col":1})").status, 400);
+  CHECK_EQ(postJson(f, "/api/digit", R"({"row":1.5,"col":1,"digit":1})").status,
+           400);
+}
+
+void testNotes(Fixture& f) {
+  loadSpec(f);
+  // Toggle note 5 on (1,1): bit 4 set.
+  Result r = postJson(f, "/api/notes", R"({"row":1,"col":1,"digit":5})");
+  CHECK_EQ(r.status, 200);
+  Value v = parseBody(r, "notes");
+  const Value* s = stateOf(v);
+  CHECK(s != nullptr);
+  if (s == nullptr) return;
+  CHECK_EQ(cellNotes(*s, 1, 1), 16);
+  // Toggle again: off.
+  Result r2 = postJson(f, "/api/notes", R"({"row":1,"col":1,"digit":5})");
+  CHECK_EQ(cellNotes(*stateOf(parseBody(r2, "notes2")), 1, 1), 0);
+  // Set it, then clear via clearNotes.
+  postJson(f, "/api/notes", R"({"row":1,"col":1,"digit":5})");
+  Result r3 =
+      postJson(f, "/api/notes", R"({"row":1,"col":1,"clearNotes":true})");
+  CHECK_EQ(r3.status, 200);
+  CHECK_EQ(cellNotes(*stateOf(parseBody(r3, "clear")), 1, 1), 0);
+  // Notes on a filled cell are refused.
+  postJson(f, "/api/digit", R"({"row":1,"col":2,"digit":2})");
+  CHECK_EQ(postJson(f, "/api/notes", R"({"row":1,"col":2,"digit":3})").status,
+           400);
+  // Bad digit.
+  CHECK_EQ(postJson(f, "/api/notes", R"({"row":1,"col":1,"digit":0})").status,
+           400);
+}
+
+void testUndoRedo(Fixture& f) {
+  postJson(f, "/api/restart", "");
+  postJson(f, "/api/digit", R"({"row":1,"col":1,"digit":1})");
+  Result u = postJson(f, "/api/undo", "");
+  CHECK_EQ(u.status, 200);
+  Value uv = parseBody(u, "undo");
+  const Value* s = stateOf(uv);
+  CHECK(s != nullptr);
+  if (s == nullptr) return;
+  CHECK_EQ(cellDigit(*s, 1, 1), 0);
+  CHECK(!s->find("canUndo")->asBool());
+  CHECK(s->find("canRedo")->asBool());
+  Result rd = postJson(f, "/api/redo", "");
+  CHECK_EQ(cellDigit(*stateOf(parseBody(rd, "redo")), 1, 1), 1);
+  // Undo everything; then "nothing to undo" is an ok:false with state.
+  postJson(f, "/api/undo", "");
+  Result none = postJson(f, "/api/undo", "");
+  Value nv = parseBody(none, "undo-none");
+  CHECK_EQ(none.status, 200);
+  CHECK(nv.find("ok") != nullptr && !nv.find("ok")->asBool());
+  CHECK(stateOf(nv) != nullptr);
+}
+
+void testRestart(Fixture& f) {
+  loadSpec(f);
+  postJson(f, "/api/digit", R"({"row":1,"col":1,"digit":1})");
+  postJson(f, "/api/solve", R"({"mode":"fill"})");  // sets revealed
+  Result r = postJson(f, "/api/restart", "");
+  CHECK_EQ(r.status, 200);
+  Value v = parseBody(r, "restart");
+  const Value* s = stateOf(v);
+  CHECK(s != nullptr);
+  if (s == nullptr) return;
+  CHECK_EQ(cellDigit(*s, 1, 1), 0);
+  CHECK(!s->find("revealed")->asBool());
+  CHECK(!s->find("won")->asBool());
+  CHECK_EQ(s->find("timerMs")->asNumber(), 0.0);
+  CHECK_EQ(s->find("moveCount")->asInt(), 0);
+}
+
+void testTimerAdvances(Fixture& f) {
+  loadSpec(f);
+  std::this_thread::sleep_for(std::chrono::milliseconds(120));
+  Result r = test_client::get(f.port(), "/api/state");
+  Value v = parseBody(r, "state");
+  const Value* s = stateOf(v);
+  CHECK(s != nullptr);
+  if (s == nullptr) return;
+  CHECK(s->find("timerMs")->asNumber() >= 100.0);
+}
+
+void testHintEndpoint(Fixture& f) {
+  loadSpec(f);
+  // Level 1: point without spoiling.
+  Result r1 = postJson(f, "/api/hint", R"({"level":1})");
+  CHECK_EQ(r1.status, 200);
+  Value v1 = parseBody(r1, "hint1");
+  CHECK(v1.find("ok")->asBool());
+  CHECK(!v1.find("cells")->asArray().empty());
+  CHECK(v1.find("message")->asString().find("only digit") == std::string::npos);
+  // Level 2: explain.
+  Result r2 = postJson(f, "/api/hint", R"({"level":2})");
+  Value v2 = parseBody(r2, "hint2");
+  CHECK(v2.find("ok")->asBool());
+  CHECK(v2.find("message")->asString().find("3-across") != std::string::npos);
+  // Level 3: fill (1,1) with 1, undoably.
+  Result r3 = postJson(f, "/api/hint", R"({"level":3})");
+  Value v3 = parseBody(r3, "hint3");
+  CHECK(v3.find("ok")->asBool());
+  CHECK_EQ(v3.find("fillDigit")->asInt(), 1);
+  CHECK_EQ(cellDigit(*stateOf(v3), 1, 1), 1);
+  postJson(f, "/api/undo", "");
+  Result st = test_client::get(f.port(), "/api/state");
+  const Value* sAfter = stateOf(parseBody(st, "state after undo"));
+  CHECK(sAfter != nullptr);
+  if (sAfter != nullptr) CHECK_EQ(cellDigit(*sAfter, 1, 1), 0);
+  // Bad level.
+  CHECK_EQ(postJson(f, "/api/hint", R"({"level":4})").status, 400);
+  CHECK_EQ(postJson(f, "/api/hint", "{}").status, 400);
+}
+
+void testCheckEndpoint(Fixture& f) {
+  loadSpec(f);
+  Result r1 = postJson(f, "/api/check", R"({"level":1})");
+  CHECK_EQ(r1.status, 200);
+  Value v1 = parseBody(r1, "check1");
+  CHECK_EQ(v1.find("verdict")->asString(), std::string("solvable"));
+
+  // (1,2)=1 breaks no visible rule but kills the position.
+  postJson(f, "/api/digit", R"({"row":1,"col":2,"digit":1})");
+  Result r3 = postJson(f, "/api/check", R"({"level":3})");
+  Value v3 = parseBody(r3, "check3");
+  CHECK_EQ(v3.find("verdict")->asString(), std::string("deadEnd"));
+  const Value* wrong = v3.find("wrongCells");
+  CHECK(wrong != nullptr);
+  if (wrong != nullptr) {
+    CHECK_EQ(wrong->asArray().size(), 1u);
+    // (1,2) in a 3x3 grid is index 5.
+    CHECK_EQ(wrong->asArray()[0].asInt(), 5);
+  }
+  // Area cells at level 2.
+  Result r2 = postJson(f, "/api/check", R"({"level":2})");
+  Value v2 = parseBody(r2, "check2");
+  CHECK_EQ(v2.find("verdict")->asString(), std::string("deadEnd"));
+  CHECK(!v2.find("areaCells")->asArray().empty());
+  // Bad level.
+  CHECK_EQ(postJson(f, "/api/check", R"({"level":9})").status, 400);
+}
+
+void testSolveFill(Fixture& f) {
+  loadSpec(f);
+  postJson(f, "/api/digit", R"({"row":1,"col":1,"digit":2})");  // wrong
+  Result r = postJson(f, "/api/solve", R"({"mode":"fill"})");
+  CHECK_EQ(r.status, 200);
+  Value v = parseBody(r, "solve");
+  CHECK(v.find("ok")->asBool());
+  const Value* wrong = v.find("wrongCells");
+  CHECK(wrong != nullptr);
+  if (wrong != nullptr) {
+    CHECK_EQ(wrong->asArray().size(), 1u);
+    CHECK_EQ(wrong->asArray()[0].asInt(), 4);  // (1,1) in a 3x3 grid
+  }
+  const Value* s = stateOf(v);
+  CHECK(s != nullptr);
+  if (s == nullptr) return;
+  CHECK(s->find("revealed")->asBool());
+  CHECK(!s->find("won")->asBool());  // solving is not a win
+  // The grid is full with the solution.
+  CHECK_EQ(cellDigit(*s, 1, 1), 1);
+  CHECK_EQ(cellDigit(*s, 1, 2), 2);
+  CHECK_EQ(cellDigit(*s, 2, 1), 3);
+  CHECK_EQ(cellDigit(*s, 2, 2), 1);
+  // One undo removes the whole fill.
+  postJson(f, "/api/undo", "");
+  Result u = test_client::get(f.port(), "/api/state");
+  const Value* su = stateOf(parseBody(u, "state after undo"));
+  CHECK(su != nullptr);
+  if (su == nullptr) return;
+  CHECK_EQ(cellDigit(*su, 1, 1), 2);  // the player's wrong digit is back
+  CHECK_EQ(cellDigit(*su, 2, 2), 0);
+  // Bad mode.
+  CHECK_EQ(postJson(f, "/api/solve", R"({"mode":"nope"})").status, 400);
+  CHECK_EQ(postJson(f, "/api/solve", "{}").status, 400);
+}
+
+void testSolveStep(Fixture& f) {
+  postJson(f, "/api/restart", "");
+  int steps = 0;
+  bool solved = false;
+  for (int i = 0; i < 10 && !solved; ++i) {
+    Result r = postJson(f, "/api/solve", R"({"mode":"step"})");
+    CHECK_EQ(r.status, 200);
+    Value v = parseBody(r, "step");
+    CHECK(v.find("ok")->asBool());
+    if (!v.find("ok")->asBool()) return;
+    CHECK(!v.find("explanation")->asString().empty());
+    CHECK(v.find("digit")->asInt() >= 1);
+    ++steps;
+    solved = v.find("solved")->asBool();
+  }
+  CHECK_EQ(steps, 4);
+  CHECK(solved);
+  // Step-solving the whole grid does not count as a win either.
+  Result st = test_client::get(f.port(), "/api/state");
+  const Value* s = stateOf(parseBody(st, "state"));
+  CHECK(s != nullptr);
+  if (s == nullptr) return;
+  CHECK(!s->find("won")->asBool());
+  postJson(f, "/api/restart", "");
+}
+
+void testAutoNotesEndpoint(Fixture& f) {
+  postJson(f, "/api/restart", "");
+  Result r = postJson(f, "/api/notes/auto", R"({"overwrite":false})");
+  CHECK_EQ(r.status, 200);
+  Value v = parseBody(r, "auto");
+  CHECK(v.find("ok")->asBool());
+  CHECK(!v.find("wouldOverwrite")->asBool());
+  CHECK_EQ(v.find("filledCells")->asArray().size(), 4u);
+  const Value* s = stateOf(v);
+  CHECK(s != nullptr);
+  if (s == nullptr) return;
+  // (1,1) can only be 1; (1,2) can be 1 or 2; (2,1) can be 1 or 3.
+  CHECK_EQ(cellNotes(*s, 1, 1), 1);
+  CHECK_EQ(cellNotes(*s, 1, 2), 3);
+  CHECK_EQ(cellNotes(*s, 2, 1), 5);
+  // Undo removes them all.
+  postJson(f, "/api/undo", "");
+  Result u = test_client::get(f.port(), "/api/state");
+  CHECK_EQ(cellNotes(*stateOf(parseBody(u, "st")), 1, 1), 0);
+
+  // The player's own notes are kept unless overwrite is asked for.
+  postJson(f, "/api/notes", R"({"row":1,"col":1,"digit":5})");
+  Result ow = postJson(f, "/api/notes/auto", R"({"overwrite":false})");
+  Value owv = parseBody(ow, "auto-ow");
+  CHECK(owv.find("ok")->asBool());
+  CHECK(owv.find("wouldOverwrite")->asBool());
+  CHECK_EQ(cellNotes(*stateOf(owv), 1, 1), 16);  // the player's 5 survived
+  Result rep = postJson(f, "/api/notes/auto", R"({"overwrite":true})");
+  Value repv = parseBody(rep, "auto-replace");
+  CHECK(!repv.find("wouldOverwrite")->asBool());
+  CHECK_EQ(cellNotes(*stateOf(repv), 1, 1), 1);
+  // Bad overwrite value.
+  CHECK_EQ(postJson(f, "/api/notes/auto", R"({"overwrite":"yes"})").status,
+           400);
+}
+
+void testWinDetection(Fixture& f) {
+  postJson(f, "/api/restart", "");
+  postJson(f, "/api/digit", R"({"row":1,"col":1,"digit":1})");
+  postJson(f, "/api/digit", R"({"row":1,"col":2,"digit":2})");
+  postJson(f, "/api/digit", R"({"row":2,"col":1,"digit":3})");
+  Result last = postJson(f, "/api/digit", R"({"row":2,"col":2,"digit":1})");
+  CHECK_EQ(last.status, 200);
+  Value v = parseBody(last, "win");
+  const Value* s = stateOf(v);
+  CHECK(s != nullptr);
+  if (s == nullptr) return;
+  CHECK(s->find("won")->asBool());
+  CHECK(s->find("winTimeMs")->asNumber() >= 0.0);
+  // Every run is complete; nothing is flagged.
+  CHECK(s->find("flagged")->asArray().empty());
+  for (const Value& run : s->find("runs")->asArray()) {
+    CHECK_EQ(run.find("status")->asString(), std::string("complete"));
+  }
+  postJson(f, "/api/restart", "");
+}
+
+void testBadRequests(Fixture& f) {
+  // Broken JSON.
+  CHECK_EQ(postJson(f, "/api/digit", "{").status, 400);
+  // Non-object body.
+  CHECK_EQ(postJson(f, "/api/digit", "[1,2]").status, 400);
+  // Missing id.
+  CHECK_EQ(postJson(f, "/api/load", "{}").status, 400);
+  // Unknown id.
+  CHECK_EQ(postJson(f, "/api/load", R"({"id":"nope.kakuro"})").status, 404);
+  // New puzzle: bad difficulty, missing difficulty, empty hard shelf.
+  CHECK_EQ(postJson(f, "/api/new", R"({"difficulty":"weird"})").status, 400);
+  CHECK_EQ(postJson(f, "/api/new", "{}").status, 400);
+  CHECK_EQ(postJson(f, "/api/new", R"({"difficulty":"hard"})").status, 404);
+  // Valid new-puzzle request loads an easy one.
+  Result n = postJson(f, "/api/new", R"({"difficulty":"easy"})");
+  CHECK_EQ(n.status, 200);
+  Value nv = parseBody(n, "new");
+  const Value* s = stateOf(nv);
+  CHECK(s != nullptr);
+  if (s != nullptr) {
+    CHECK_EQ(s->find("puzzle")->find("difficulty")->asString(),
+             std::string("easy"));
+  }
+  // Wrong methods on known endpoints.
+  CHECK_EQ(test_client::get(f.port(), "/api/undo").status, 405);
+  CHECK_EQ(test_client::get(f.port(), "/api/state").status, 200);
+  // Generation is honest about phase 7 for now.
+  CHECK_EQ(test_client::get(f.port(), "/api/generate/status").status, 501);
+  CHECK_EQ(postJson(f, "/api/generate", "{}").status, 501);
+  // Unknown endpoint.
+  CHECK_EQ(postJson(f, "/api/unknown", "{}").status, 404);
+  CHECK_EQ(test_client::get(f.port(), "/api/nothing").status, 404);
+}
+
+}  // namespace
+
+int main() {
+  tf::currentSuite() = "game api tests";
+  {
+    Fixture f(19500);
+    CHECK_MSG(f.started(), "server should start");
+    testNoGameAtStart(f);
+    testPuzzleList(f);
+    testLoadAndState(f);
+    testDigitFlow(f);
+    testNotes(f);
+    testUndoRedo(f);
+    testRestart(f);
+    testTimerAdvances(f);
+    testHintEndpoint(f);
+    testCheckEndpoint(f);
+    testSolveFill(f);
+    testSolveStep(f);
+    testAutoNotesEndpoint(f);
+    testWinDetection(f);
+    testBadRequests(f);
+  }
+  // A server without any bundled puzzles must cope too.
+  {
+    Fixture empty(19600, false);
+    CHECK_MSG(empty.started(), "server should start");
+    Result list = test_client::get(empty.port(), "/api/puzzles");
+    CHECK_EQ(list.status, 200);
+    Value v = parseBody(list, "puzzles");
+    CHECK(v.find("puzzles")->asArray().empty());
+    CHECK_EQ(postJson(empty, "/api/new", R"({"difficulty":"easy"})").status,
+             404);
+  }
+  return tf::summary();
+}

@@ -1,7 +1,7 @@
 # PROGRESS
 
 ## Current phase
-Phase 6 in progress: step 1 (server transport layer) done.
+Phase 6 in progress: steps 1-2 done (transport, game API).
 
 ## Done
 - Phase 0-4 (see git log): repo, board/parser, combinations/rules, solver,
@@ -24,14 +24,21 @@ Phase 6 in progress: step 1 (server transport layer) done.
   size limits, recv timeouts, stop pipe) and `src/main.cpp` (finds web/puzzles
   dirs, opens browser, Ctrl+C stop). Tests: test_json (42), test_http (51),
   test_server (42, real sockets incl. broken/hostile requests, port fallback,
-  concurrency). ctest 9/9 green, zero warnings.
+  concurrency).
+- Phase 6 step 2: `src/server/game_api.{h,cpp}` — all game endpoints from
+  DESIGN.md except generation (state, puzzles, load, new, digit, notes,
+  notes/auto, undo, redo, restart, hint, check, solve fill/step). One
+  GameState behind one mutex; timer advances by request deltas and pauses
+  while won; state carries cells, runs with live `fits` combinations,
+  flagged cells, flags and history info. `/api/generate*` answers 501 until
+  phase 7. Tests: test_game_api (192 checks, full game driven through real
+  HTTP incl. a win, wrong-digit solve, auto-notes ask-before-overwrite,
+  broken requests, empty puzzle library). ctest 10/10 green, zero warnings.
 
 ## Next step
-- Phase 6 step 2: `src/server/game_api.{h,cpp}` — the game request endpoints
-  from DESIGN.md (state, puzzles list, load, new, digit, notes, undo, redo,
-  restart, hint, check, solve, notes/auto, generate + cancel + status), with a
-  GameState holder protected by a mutex and tests/test_game_api.cpp driving
-  the endpoints through the real server.
+- Phase 6 step 3: the web page — `web/index.html`, `web/style.css`,
+  `web/app.js`, `web/grid.js`, `web/ui.js`, `web/favicon.svg`: grid first,
+  then input, then all buttons and menus (the DESIGN.md minimum list).
 
 ## Decisions
 - Working directory: `/home/yurii/Documents/Kakuro_game/kakuro`. Everything stays inside it.
@@ -58,6 +65,13 @@ Phase 6 in progress: step 1 (server transport layer) done.
   same-origin Origin. Static serving uses a fixed target→filename list only.
 - HTTP parser accepts any method token; the router answers 405 for non-GET on
   static paths. parseHttpRequest resets the request struct (safe to reuse).
+- Game API conventions: 200 answers carry `ok` plus `state` (null when no
+  game); 400 = bad request, 404 = unknown endpoint/id or no game, 405 = wrong
+  method, 501 = generation (phase 7). Unknown paths answer 404 before the
+  method check. State cells are a flat row-major array; run `fits` are the
+  combinations still consistent with entered digits (page never computes
+  rules). Bundle layout: `puzzles/<difficulty>/*.kakuro`, id =
+  `<difficulty>/<filename>`.
 
 ## Known problems
 - Analyzer thresholds untested against real generated puzzles (phase 7).
