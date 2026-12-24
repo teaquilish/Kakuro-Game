@@ -11,6 +11,10 @@
   --cell-border: #C9D0EA;
   --clue-bg: #D6DCF7;
   --clue-num: #2F3560;
+  /* The clue diagonal and the selection ring need to read on every
+     background a selected cell can sit on (yellow, green, mistake). */
+  --clue-line: #6E77AC;
+  --sel-ring: #2F3560;
   --text: #2F3560;
   --text-quiet: #5F6788;
   --sel: #FFE08A;
@@ -32,6 +36,8 @@
   --cell-border: #444A7A;
   --clue-bg: #4B5390;
   --clue-num: #EEF0FF;
+  --clue-line: #B9BEE4;
+  --sel-ring: #FFD75E;
   --text: #F1F2FA;
   --text-quiet: #A9AECF;
   --sel: #FFE08A;
@@ -208,20 +214,20 @@ main {
   overflow: hidden;
 }
 
-/* Thin, faint diagonal from top-left to bottom-right, so the across
-   number (top-right triangle) and the down number (bottom-left
-   triangle) each sit clear of it. */
+/* The diagonal from top-left to bottom-right splits the clue cell: the
+   across number lives in the top-right triangle, the down number in the
+   bottom-left one. It has to be plainly visible, so both sides can tell
+   which number stands where (--clue-line, not the faint cell border). */
 .cell.clue::before {
   content: "";
   position: absolute;
   inset: 0;
   background: linear-gradient(
       to bottom right,
-      transparent calc(50% - 0.7px),
-      var(--cell-border) calc(50% - 0.7px),
-      var(--cell-border) calc(50% + 0.7px),
-      transparent calc(50% + 0.7px));
-  opacity: 0.7;
+      transparent calc(50% - 1px),
+      var(--clue-line) calc(50% - 1px),
+      var(--clue-line) calc(50% + 1px),
+      transparent calc(50% + 1px));
 }
 
 .clue-down {
@@ -274,7 +280,7 @@ main {
 .cell.white.hl { background: var(--run-hl); }
 .cell.white.sel {
   background: var(--sel);
-  box-shadow: inset 0 0 0 2px var(--cell-border);
+  box-shadow: inset 0 0 0 2px var(--sel-ring);
 }
 .cell.white.sel .digit { color: var(--sel-digit); }
 .cell.white.sel.cursor { box-shadow: inset 0 0 0 2px var(--sel-digit); }
@@ -311,8 +317,8 @@ main {
   text-underline-offset: 2px;
 }
 /* Selected and wrong at once: the mistake keeps its colour, and the
-   selection shows as a firm ring. */
-.cell.white.sel.flag { box-shadow: inset 0 0 0 2px var(--sel-digit); }
+   selection shows as a firm ring that reads on the mistake tint too. */
+.cell.white.sel.flag { box-shadow: inset 0 0 0 2px var(--sel-ring); }
 
 /* Small, quick animations (< 200 ms), off when the system asks. */
 @keyframes pop {

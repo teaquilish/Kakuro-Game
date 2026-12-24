@@ -20,4 +20,11 @@ review items.
   none/one/multiple — said plainly, but outside the spec's three reports.
 
 ## New notes
-(empty — nothing yet)
+- 2026-12-24 (player): the clue diagonal is barely visible and you can't
+  tell which side of it a number stands on; the selection ring on a
+  numbered (mistake) cell is weak in the dark theme. Fixed: dedicated
+  --clue-line / --sel-ring colours, thicker diagonal, firmer ring;
+  verified with light+dark zooms.
+- 2026-12-24 (player): the whole design looks too sloppy; asked for a
+  modern, clean, eye-catching redesign — a design subagent writes the
+  proposal (.md only), a second subagent implements it. In progress.
