@@ -9,27 +9,30 @@
 namespace kakuro {
 namespace {
 
-// Sums with at most two digit combinations for a run of that length: the
-// extreme sums (3, 4, 16, 17 in two cells; 6, 7, 23, 24 in three; ...)
-// constrain a run hard, which is what makes a dense puzzle solvable by
-// hand instead of by search.
-const std::vector<int>& allowedSums(int len) {
-  static std::vector<std::vector<int>> table(10);
+// Sums with at most `maxCombos` digit combinations for a run of that
+// length: the extreme sums (3, 4, 16, 17 in two cells; 6, 7, 23, 24 in
+// three; ...) constrain a run hard, which is what makes a dense puzzle
+// solvable by hand instead of by search. Level 0 disables the bias.
+const std::vector<int>& allowedSums(int len, int maxCombos) {
+  static std::vector<std::vector<std::vector<int>>> table(
+      10, std::vector<std::vector<int>>(5));
   static bool built = false;
   if (!built) {
     built = true;
     for (int l = 2; l <= 9; ++l) {
-      for (int s = minSumFor(l); s <= maxSumFor(l); ++s) {
-        if (combinationsFor(s, l).size() <= 2)
-          table[static_cast<size_t>(l)].push_back(s);
+      for (int mc = 1; mc <= 4; ++mc) {
+        for (int s = minSumFor(l); s <= maxSumFor(l); ++s) {
+          if (combinationsFor(s, l).size() <= static_cast<size_t>(mc))
+            table[static_cast<size_t>(l)][static_cast<size_t>(mc)].push_back(s);
+        }
       }
     }
   }
-  return table[static_cast<size_t>(len)];
+  return table[static_cast<size_t>(len)][static_cast<size_t>(maxCombos)];
 }
 
-bool sumAllowed(int len, int sum) {
-  const std::vector<int>& ok = allowedSums(len);
+bool sumAllowed(int len, int sum, int maxCombos) {
+  const std::vector<int>& ok = allowedSums(len, maxCombos);
   return std::binary_search(ok.begin(), ok.end(), sum);
 }
 
@@ -179,9 +182,9 @@ bool boardFromFill(const std::vector<char>& white,
 
 }  // namespace
 
-GrowResult growPuzzle(std::mt19937& rng, int n, int targetShare, bool biased,
-                      const std::function<bool()>& stopped, Board* boardOut,
-                      std::optional<Board>* solutionOut) {
+GrowResult growPuzzle(std::mt19937& rng, int n, int targetShare,
+                      int biasLevel, const std::function<bool()>& stopped,
+                      Board* boardOut, std::optional<Board>* solutionOut) {
   GrowResult result;
   std::vector<char> white(static_cast<size_t>(n) * n, 0);
   std::vector<int> digits(static_cast<size_t>(n) * n, 0);
@@ -216,7 +219,7 @@ GrowResult growPuzzle(std::mt19937& rng, int n, int targetShare, bool biased,
   // existing white cells) with fresh digits, keeping every run at 2..5;
   // the first digit combination the solver calls unique wins. False when
   // nothing works or the budget is spent.
-  auto tryPlacement = [&](const std::vector<int>& cells, bool useBias,
+  auto tryPlacement = [&](const std::vector<int>& cells, int level,
                           std::vector<char>* whiteOut,
                           std::vector<int>* digitsOut) -> bool {
     std::vector<char> pw = white;
@@ -244,9 +247,9 @@ GrowResult growPuzzle(std::mt19937& rng, int n, int targetShare, bool biased,
         rest /= choices[k].size();
       }
       if (!fillRunsValid(pw, pd, n)) continue;
-      if (useBias) {
+      if (level > 0) {
         // Every run through a new cell ends at a new cell or is extended
-        // by it; prefer sums with very few combinations.
+        // by it; prefer sums with few combinations.
         bool biasOk = true;
         for (const std::vector<int>& run : runsOf(pw, n)) {
           bool touches = false;
@@ -262,7 +265,7 @@ GrowResult growPuzzle(std::mt19937& rng, int n, int targetShare, bool biased,
           if (!touches) continue;
           int sum = 0;
           for (int idx : run) sum += pd[static_cast<size_t>(idx)];
-          if (!sumAllowed(static_cast<int>(run.size()), sum)) {
+          if (!sumAllowed(static_cast<int>(run.size()), sum, level)) {
             biasOk = false;
             break;
           }
@@ -320,12 +323,12 @@ GrowResult growPuzzle(std::mt19937& rng, int n, int targetShare, bool biased,
     std::vector<std::vector<int>> placements = collectPlacements();
     std::shuffle(placements.begin(), placements.end(), rng);
     bool grew = false;
-    for (bool useBias : {biased, !biased}) {
+    for (int level : {biasLevel, 0}) {
       for (const std::vector<int>& cells : placements) {
         if (stopped() || solves >= kSolveBudget) break;
         std::vector<char> pw;
         std::vector<int> pd;
-        if (tryPlacement(cells, useBias, &pw, &pd)) {
+        if (tryPlacement(cells, level, &pw, &pd)) {
           white = std::move(pw);
           digits = std::move(pd);
           grew = true;
@@ -383,8 +386,8 @@ GrowResult growPuzzle(std::mt19937& rng, int n, int targetShare, bool biased,
         std::vector<int> pd;
         // Biased first: a border run with a generic sum is exactly what
         // makes the logic engine stick later on.
-        bool placed = tryPlacement(cells, biased, &pw, &pd) ||
-                      tryPlacement(cells, false, &pw, &pd);
+        bool placed = tryPlacement(cells, biasLevel, &pw, &pd) ||
+                      tryPlacement(cells, 0, &pw, &pd);
         if (placed) {
           white = std::move(pw);
           digits = std::move(pd);

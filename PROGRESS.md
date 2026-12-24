@@ -185,7 +185,8 @@ item is genuinely good. Items 3-6 expect 3-6 rounds.
   playable row and column; exactly one solution; runs mostly 2..5.
   Measure the white share per generation stage first; improve the
   method, do not quietly lower the goal.
-- [ ] 4. "Hard" means our own logic got stuck. Add stronger human
+- [x] 4. "Hard" means our own logic got stuck — done, see "Item 4
+  result" below. Add stronger human
   techniques (candidate elimination by run arrangement, overlapping-area
   sum comparisons), each explained in plain language; rate difficulty by
   hardest technique needed and its frequency, not step count; every
@@ -214,7 +215,7 @@ item is genuinely good. Items 3-6 expect 3-6 rounds.
   error message, solution-count report (none / one / multiple), a short
   format example.
 
-Current item: 3 (done). Next: 4.
+Current item: 4 (done). Next: 5.
 
 ## Item 1 result: server thread reaping
 - Measurement before the fix: 2000 sequential requests grew VmSize from
@@ -369,11 +370,72 @@ Current item: 3 (done). Next: 4.
   solvable by the engine start to finish; all 15 bundled puzzles
   replaced; test_bundled extended.
 
+## Item 4 result: techniques the engine actually has, honest ratings
+- Fix, techniques (`src/core/logic_techniques.cpp`, new file so logic.cpp
+  stays put): technique 4 = run arrangement — list every way the run can
+  add up, cross out the arrangements that cannot be placed on the cells'
+  candidates (small bipartite matching), force the run when one survives,
+  else rule out every digit no surviving arrangement can place; technique
+  5 = overlapping sum comparison — equal-length, equal-sum runs crossing
+  in one cell: the sides must add up to the same total, so arrangements
+  that cannot pair rule digits out for the crossing cell and the sides.
+  Both explain themselves in plain language ("...has 5 ways of adding up,
+  2 of them fit the digits its cells can still hold..."). Wired into
+  `nextStep()` after the naked-subset pass; the analyzer counts every
+  technique use across chains and forced steps.
+- Rating rework (`analyzer.cpp`): hardest technique seen decides the
+  level, frequency breaks ties — techniques 1-2 easy, 3 medium, 4 hard
+  when frequent (>=3) or 5 at all; a stuck engine is still hard, but
+  `generatePuzzle` now only accepts `!needsSearch && rating == target`,
+  so no shipped or generated puzzle can stick.
+- Bundle replaced (all 15, same names): `bundle_puzzles` plan updated to
+  the measured-feasible combos (easy 4..6, medium 6..7, hard 7..9) and
+  gained `--force`. Measured after: every puzzle engine-solvable start to
+  finish (0 stuck), rated as its folder, 50..88% white, all four borders
+  white, runs 2..5, analysis <= 1 ms. test_bundled extended to check all
+  of that (275 checks).
+- Reachability measured and made honest: `maxFeasibleSize()` in core
+  (easy 6, medium 7, hard 9 — above that the dense layout forces harder
+  techniques; medium 8 flaky, hard >=10 unreachable in budget).
+  generatePuzzle rejects bigger combos instantly (test asserts < 100 ms);
+  the server answers 400 instead of starting a job that burns seeds
+  (measured before: 999k seeds/s on easy 7x7), defaults to the max
+  feasible size, and embeds `feasibleMax` so the page rebuilds the size
+  menu per difficulty.
+- Player-eye round (real server + screenshots): found and fixed three
+  honesty bugs — (1) a hint on a solved board said "no simple technique
+  remains... needs trial and deeper reasoning" (now "already solved");
+  (2) a level-2 hint claimed "no simple technique remains" while the
+  engine had actually ruled digits out along a chain that forces nothing
+  yet (levels 1+2 now share the chain findings); (3) the puzzle dropdown
+  showed a different name than the board after a reload (now synced;
+  non-bundled games show "current puzzle"). Verified live: win tempest
+  with hints -> "already solved"; easy+7x7 -> instant 400; easy default
+  -> 6x6 done in one seed; screenshot shows the clamped 6x6 menu.
+- Tests: test_logic (+testRunArrangementUnblocksOldSearchGrid; the stuck
+  fixture moved to an all-7 grid where no technique fires — the old 13/10
+  grid is no longer technique-silent), test_helpers (+shares-chain,
+  +solved-board, stuck-hint on the silent grid), test_generator
+  (+feasible-max gate), test_game_api (cancel job moved to hard 9x9,
+  still seconds long). ctest 12/12, zero warnings.
+- The 3 worst things left (player eye):
+  1. The welcome puzzle is now a tiny 4x4 (88% white) floating in a
+     mostly-empty page — the first impression is "unfinished". Layout is
+     item 5's job; noted so the redesign starts from it.
+  2. Generated layouts still grow organic staircases with lumpy all-black
+     regions (item 3's worst-1): the >=50% share is an average, so a
+     corner can be empty. Plays fine; placement scoring is the fix.
+  3. Technique 5 never fires in any shipped puzzle — every hard solve is
+     carried by technique-4 frequency. It is implemented, tested and
+     explained, but no content needs it yet; harder content or a t5-only
+     bundle entry would show it off.
+
 ## Next step
-- Item 4 step 2: implement the two new techniques in the logic engine
-  (technique 4: candidate elimination by run arrangement; technique 5:
-  overlapping-area sum comparisons), each with a plain-language reason;
-  then re-rate difficulty by hardest technique and its frequency.
+- Item 5, step 1: measure the current page as a first-time player — take
+  the required screenshot set (light+dark at 1366x768, 1920x1080,
+  390x800; empty / half-solved+notes+mistake / new-puzzle window / win),
+  inspect every one, and write down what fails the review's design goals
+  before touching any CSS.
 
 ## Hotfix after the first real user report: blank page
 - Symptom: the user's browser showed a blank (partly restored, stale) tab
@@ -426,9 +488,11 @@ Current item: 3 (done). Next: 4.
 - Game state: batched CellChange moves; save files exclude undo history;
   `revealed` sticky until restart; server-driven timer.
 - Logic engine technique numbering: 1 = single candidate / unique combination,
-  2 = hidden single, 3 = naked pair/triple. Analyzer rating: Hard if engine
-  stuck or > 60 steps; Medium if technique 3 used or > 15 steps; else Easy.
-  (Medium threshold tuned in phase 7 against generated puzzles — see Done.)
+  2 = hidden single, 3 = naked pair/triple, 4 = run arrangement,
+  5 = overlapping sum comparison (4-5 live in logic_techniques.cpp).
+  Analyzer rating (item 4): hardest technique used decides the level —
+  1-2 easy, 3 medium, 4 hard when used >= 3 times or 5 at all; a stuck
+  engine is hard, but generation only accepts engine-solvable puzzles.
 - Step-solve sets `revealed` only when the grid becomes complete via the engine
   (partial engine help does not block a player win). Recorded here and in DESIGN.
 - Renamed helpers' solve result struct to FillSolutionResult (collided with

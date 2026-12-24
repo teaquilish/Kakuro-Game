@@ -27,7 +27,34 @@ int shareTargetFor(DifficultyLevel target) {
   return 55;
 }
 
+// Bias level per difficulty (tuned by the measurements in PROGRESS.md,
+// item 4): easy and medium prefer hand-solvable sums, hard leaves them
+// free so the logic engine has to reach for techniques 4 and 5.
+int biasLevelFor(DifficultyLevel target) {
+  switch (target) {
+    case DifficultyLevel::Easy:
+      return 2;
+    case DifficultyLevel::Medium:
+      return 1;
+    case DifficultyLevel::Hard:
+      return 0;
+  }
+  return 1;
+}
+
 }  // namespace
+
+int maxFeasibleSize(DifficultyLevel target) {
+  switch (target) {
+    case DifficultyLevel::Easy:
+      return 6;
+    case DifficultyLevel::Medium:
+      return 7;
+    case DifficultyLevel::Hard:
+      return 9;
+  }
+  return 9;
+}
 
 GenerateOutcome generatePuzzle(const GenerateOptions& opts,
                                const std::atomic<bool>* cancel) {
@@ -37,13 +64,18 @@ GenerateOutcome generatePuzzle(const GenerateOptions& opts,
                     " and " + std::to_string(kMaxGenSize);
     return outcome;
   }
-  // An easy puzzle must be finished by the logic engine in at most 15
-  // forced steps, and every white cell is one step. With >= 50% white
-  // cells that caps the grid: a 7x7 already forces at least 18 steps.
-  if (opts.target == DifficultyLevel::Easy && opts.size > 6) {
+  // Density has a ceiling per difficulty: with >= 50% white cells and
+  // runs of 2..5, grids larger than maxFeasibleSize(target) force
+  // techniques beyond the target's rating (measured in PROGRESS.md,
+  // item 4), so the combination is rejected right away — no seed can
+  // fix it and retrying would only burn time.
+  const int maxSize = maxFeasibleSize(opts.target);
+  if (opts.size > maxSize) {
     outcome.error =
-        "easy puzzles with >=50% white cells fit sizes " +
-        std::to_string(kMinGenSize) + "..6; pick a smaller size or medium/hard";
+        std::string(difficultyName(opts.target)) +
+        " puzzles with >=50% white cells fit sizes " +
+        std::to_string(kMinGenSize) + ".." + std::to_string(maxSize) +
+        "; pick a smaller grid or another difficulty";
     return outcome;
   }
   const int n = opts.size;
@@ -60,10 +92,10 @@ GenerateOutcome generatePuzzle(const GenerateOptions& opts,
     return ms > opts.timeLimitMs;
   };
 
-  // Hard puzzles may need the logic engine to get stuck (that is what
-  // makes them hard); easy and medium stay hand-solvable, so their fills
-  // prefer few-combination sums.
-  const bool biased = opts.target != DifficultyLevel::Hard;
+  // Bias level per difficulty (tuned by the measurements in PROGRESS.md,
+  // item 4): easy and medium prefer hand-solvable sums, hard leaves them
+  // free so the logic engine has to reach for techniques 4 and 5.
+  const int biasLevel = biasLevelFor(opts.target);
   const int baseShare = shareTargetFor(opts.target);
 
   for (int attempt = 0; attempt < 50 && !stopped(); ++attempt) {
@@ -73,7 +105,7 @@ GenerateOutcome generatePuzzle(const GenerateOptions& opts,
     Board board;
     std::optional<Board> solution;
     GrowResult grown =
-        growPuzzle(rng, n, share, biased, stopped, &board, &solution);
+        growPuzzle(rng, n, share, biasLevel, stopped, &board, &solution);
     if (stopped()) {
       outcome.error = outcome.cancelled
                           ? "generation cancelled"
@@ -82,7 +114,10 @@ GenerateOutcome generatePuzzle(const GenerateOptions& opts,
     }
     if (!grown.ok) continue;  // grow again, the rng stream has moved on
     PuzzleAnalysis analysis = analyzePuzzle(board);
-    if (analysis.difficulty == opts.target) {
+    // Every accepted puzzle must be solvable by the logic engine from
+    // start to finish (item 4 of the review); a stuck engine is not a
+    // difficulty, it is a bug.
+    if (!analysis.needsSearch && analysis.difficulty == opts.target) {
       outcome.ok = true;
       outcome.puzzle = std::move(board);
       outcome.solution = std::move(solution);

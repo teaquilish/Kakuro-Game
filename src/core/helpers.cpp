@@ -68,6 +68,14 @@ HintResult giveHint(GameState& gs, int level) {
   }
   const Board& board = gs.board();
 
+  // 0) A finished board has nothing to hint about; saying "no technique
+  // applies" here would read as "this puzzle is stuck".
+  if (puzzleComplete(board)) {
+    result.ok = true;
+    result.message = "This puzzle is already solved.";
+    return result;
+  }
+
   // 1) A mistake on the board: say so instead of hinting on top of it.
   LogicEngine engine(board);
   std::string why;
@@ -133,20 +141,37 @@ HintResult giveHint(GameState& gs, int level) {
     return result;
   }
 
-  // 4) No simple technique applies. Fall back to the solver.
+  // 4) No forced digit right now. The engine may still have ruled
+  // digits out along the way; share what it found before falling back.
   result.cells = runCells(board, mostConstrainedRun(board));
   if (level == 1) {
     result.ok = true;
-    result.message =
-        "No simple rule applies right now. Look at the highlighted run: it "
-        "has the fewest options left.";
+    std::ostringstream msg;
+    if (!analysis.chain.empty()) {
+      msg << "A few digits are ruled out, but nothing is forced yet. Look "
+             "at the highlighted run: it has the fewest options left.";
+    } else {
+      msg << "No simple rule applies right now. Look at the highlighted "
+             "run: it has the fewest options left.";
+    }
+    result.message = msg.str();
     return result;
   }
   if (level == 2) {
     result.ok = true;
-    result.message =
-        "No simple technique remains for this position; it needs trial and "
-        "deeper reasoning. The highlighted run has the fewest options.";
+    std::ostringstream msg;
+    for (const LogicStep& chainStep : analysis.chain) {
+      msg << chainStep.reason << " ";
+    }
+    if (!analysis.chain.empty()) {
+      msg << "None of this forces a digit yet. The highlighted run has the "
+             "fewest options left.";
+    } else {
+      msg << "No simple technique remains for this position; it needs trial "
+             "and deeper reasoning. The highlighted run has the fewest "
+             "options.";
+    }
+    result.message = msg.str();
     return result;
   }
   // Level 3: fill a digit from the solution.

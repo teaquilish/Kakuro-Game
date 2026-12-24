@@ -34,7 +34,19 @@ HttpResponse GameApi::handleGenerate(const json::Value& body) {
                                  std::to_string(kMaxGenSize)));
     }
   } else {
-    size = want == "easy" ? 7 : (want == "medium" ? 9 : 12);
+    // Default to the largest grid that still delivers the difficulty.
+    size = maxFeasibleSize(difficultyFromName(want));
+  }
+  // A grid larger than the difficulty's feasible maximum can never
+  // deliver the target rating; say so now instead of starting a job
+  // that would only burn seeds (generator.cpp, item 4).
+  const int maxSize = maxFeasibleSize(difficultyFromName(want));
+  if (size > maxSize) {
+    return jsonReply(
+        400,
+        errorJson(std::string(want) + " puzzles fit grids up to " +
+                  std::to_string(maxSize) + "x" + std::to_string(maxSize) +
+                  "; pick a smaller grid or another difficulty"));
   }
   unsigned int seed = 0;
   if (body.find("seed") != nullptr) {

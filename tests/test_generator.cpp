@@ -5,11 +5,11 @@
 // The (size, seed, target) combinations asserted to succeed were measured
 // with the current generator; results are deterministic per combination,
 // so these are stable assertions, not lucky guesses. Re-measured after
-// the item-3 growth rework (see PROGRESS.md): with >= 50% white cells an
-// easy puzzle fits sizes 4..6 (the logic engine forces one step per white
-// cell and easy allows at most 15), medium fits sizes 6..8 and hard is
-// reachable at every size.
+// the item-4 rework (see PROGRESS.md): with >= 50% white cells easy fits
+// sizes 4..6, medium 4..7 and hard 4..9; larger grids cannot reach the
+// target rating at all and are rejected at once (maxFeasibleSize).
 #include <atomic>
+#include <chrono>
 #include <string>
 
 #include "core/board.h"
@@ -96,6 +96,39 @@ void testOutOfRangeSizeIsRejected() {
   CHECK(!big.error.empty());
 }
 
+void testSizesBeyondTheFeasibleMaxAreRejectedAtOnce() {
+  // With the dense (>= 50% white) layout, grids beyond the difficulty's
+  // measured maximum cannot reach the target rating: the generator must
+  // say so immediately instead of burning seeds until the deadline
+  // (PROGRESS.md item 4). The maxima are measured, not guessed.
+  CHECK_EQ(kakuro::maxFeasibleSize(DifficultyLevel::Easy), 6);
+  CHECK_EQ(kakuro::maxFeasibleSize(DifficultyLevel::Medium), 7);
+  CHECK_EQ(kakuro::maxFeasibleSize(DifficultyLevel::Hard), 9);
+  struct Case {
+    int size;
+    DifficultyLevel target;
+    const char* name;
+  };
+  const Case cases[] = {
+      {7, DifficultyLevel::Easy, "easy"},
+      {8, DifficultyLevel::Medium, "medium"},
+      {10, DifficultyLevel::Hard, "hard"},
+  };
+  for (const Case& c : cases) {
+    auto t0 = std::chrono::steady_clock::now();
+    GenerateOutcome out =
+        kakuro::generatePuzzle(optsFor(c.size, c.target, 1, 5000));
+    long long ms = std::chrono::duration_cast<std::chrono::milliseconds>(
+                       std::chrono::steady_clock::now() - t0)
+                       .count();
+    CHECK_MSG(!out.ok, std::string(c.name) + " at " +
+                           std::to_string(c.size) + " unexpectedly worked");
+    CHECK_MSG(out.error.find("fit sizes") != std::string::npos, out.error);
+    CHECK_MSG(ms < 100, std::string(c.name) + " rejection took " +
+                            std::to_string(ms) + " ms; it must be instant");
+  }
+}
+
 void testSameSeedGivesSamePuzzle() {
   GenerateOutcome a =
       kakuro::generatePuzzle(optsFor(6, DifficultyLevel::Easy, 2));
@@ -130,15 +163,15 @@ void testGeneratedPuzzlesAreUniqueAndConsistent() {
                               std::to_string(seed));
     }
   }
-  for (unsigned seed : {1u, 3u, 4u}) {
+  for (unsigned seed : {1u, 2u, 3u}) {
     GenerateOutcome out = kakuro::generatePuzzle(
         optsFor(7, DifficultyLevel::Medium, seed));
     checkGenerated(out, "size 7 medium seed " + std::to_string(seed));
   }
   for (unsigned seed : {1u, 2u, 3u}) {
     GenerateOutcome out =
-        kakuro::generatePuzzle(optsFor(9, DifficultyLevel::Hard, seed));
-    checkGenerated(out, "size 9 hard seed " + std::to_string(seed));
+        kakuro::generatePuzzle(optsFor(7, DifficultyLevel::Hard, seed));
+    checkGenerated(out, "size 7 hard seed " + std::to_string(seed));
   }
 }
 
@@ -149,7 +182,7 @@ void testEveryDifficultyIsReachable() {
       kakuro::generatePuzzle(optsFor(5, DifficultyLevel::Easy, 1, 5000)),
       "easy");
   checkGenerated(
-      kakuro::generatePuzzle(optsFor(6, DifficultyLevel::Medium, 1, 5000)),
+      kakuro::generatePuzzle(optsFor(7, DifficultyLevel::Medium, 1, 5000)),
       "medium");
   checkGenerated(
       kakuro::generatePuzzle(optsFor(9, DifficultyLevel::Hard, 1, 5000)),
@@ -157,9 +190,11 @@ void testEveryDifficultyIsReachable() {
 }
 
 void testCancelFlagStopsGeneration() {
+  // Hard 9x9 really runs for about a second per seed (PROGRESS.md,
+  // item 4), so a cancel flag set up front stops real work.
   std::atomic<bool> cancel{true};
   GenerateOutcome out =
-      kakuro::generatePuzzle(optsFor(12, DifficultyLevel::Hard, 1, 60000),
+      kakuro::generatePuzzle(optsFor(9, DifficultyLevel::Hard, 1, 60000),
                              &cancel);
   CHECK(!out.ok);
   CHECK(out.cancelled);
@@ -178,6 +213,7 @@ void testTightTimeLimitStopsGeneration() {
 int main() {
   tf::currentSuite() = "generator tests";
   RUN_TEST(testOutOfRangeSizeIsRejected);
+  RUN_TEST(testSizesBeyondTheFeasibleMaxAreRejectedAtOnce);
   RUN_TEST(testSameSeedGivesSamePuzzle);
   RUN_TEST(testDifferentSeedsDiffer);
   RUN_TEST(testGeneratedPuzzlesAreUniqueAndConsistent);

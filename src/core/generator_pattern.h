@@ -26,14 +26,15 @@ struct GrowResult {
 // Kakuro (a 2x2 block) and repeatedly adds a single cell, a domino or a
 // 2x2 block next to the existing white cells, keeps every run at 2..5
 // cells and re-solves after every addition, so the solution stays unique
-// by construction. When `biased`, added runs prefer sums with very few
-// digit combinations, which keeps dense puzzles solvable by hand. A
-// directed border pass then puts white cells in the first and last
-// playable row and column. `stopped` is polled between placements; when
-// it returns true the walk stops early and the result reports how far it
-// got. `solutionOut` receives the fill, which is the unique solution.
-GrowResult growPuzzle(std::mt19937& rng, int n, int targetShare, bool biased,
-                      const std::function<bool()>& stopped, Board* boardOut,
-                      std::optional<Board>* solutionOut);
+// by construction. `biasLevel` controls the sums of the completed runs:
+// 0 leaves them free, k >= 1 prefers sums with at most k digit
+// combinations, which keeps dense puzzles solvable by hand. A directed
+// border pass then puts white cells in the first and last playable row
+// and column. `stopped` is polled between placements; when it returns
+// true the walk stops early and the result reports how far it got.
+// `solutionOut` receives the fill, which is the unique solution.
+GrowResult growPuzzle(std::mt19937& rng, int n, int targetShare,
+                      int biasLevel, const std::function<bool()>& stopped,
+                      Board* boardOut, std::optional<Board>* solutionOut);
 
 }  // namespace kakuro

@@ -25,6 +25,13 @@ namespace kakuro {
 inline constexpr int kMinGenSize = 4;
 inline constexpr int kMaxGenSize = 16;
 
+// Largest grid side at which the generator can still deliver the target
+// difficulty with the dense (>= 50% white) layout: easy 6, medium 7,
+// hard 9. Above that the density forces techniques beyond the target's
+// rating, so generatePuzzle rejects the combination right away — another
+// seed cannot fix it. Measured in PROGRESS.md, item 4.
+int maxFeasibleSize(DifficultyLevel target);
+
 struct GenerateOptions {
   int size = 9;                  // square grid side, kMinGenSize..kMaxGenSize
   unsigned int seed = 1;         // same seed and size give the same puzzle

@@ -68,6 +68,30 @@
     return game.cells[r * game.cols + c];
   }
 
+  // Keep the dropdown on the puzzle that is actually loaded, so a page
+  // reload mid-game does not show a different name than the board.
+  // Puzzles that are not in the bundled list (generated, saved) get a
+  // placeholder option instead of silently falling back to the first.
+  function syncPuzzleMenu(id) {
+    const select = $("puzzle-select");
+    if (!id || select.options.length === 0) return;
+    for (const opt of select.options) {
+      if (opt.value === id) {
+        select.value = id;
+        return;
+      }
+    }
+    let opt = select.querySelector("option[data-current]");
+    if (!opt) {
+      opt = document.createElement("option");
+      opt.setAttribute("data-current", "");
+      select.insertBefore(opt, select.firstChild);
+    }
+    opt.value = id;
+    opt.textContent = "current puzzle";
+    select.value = id;
+  }
+
   function applyState(s) {
     game = s;
     if (!game) {
@@ -85,6 +109,7 @@
       selected = null;
       winBannerShown = false;
       UI.hideWin();
+      syncPuzzleMenu(lastPuzzleId);
     }
     // Keep the selection on a white cell.
     if (selected) {
@@ -343,6 +368,27 @@
     }
   }
 
+  // Size options per difficulty: the generator only delivers a target
+  // difficulty up to a measured grid size (the server embeds the
+  // maxima; PROGRESS.md item 4). Offer no size that cannot work.
+  let feasibleMax = { easy: 6, medium: 7, hard: 9 };
+
+  function refreshSizeOptions() {
+    const sel = $("gen-size");
+    const max = feasibleMax[$("new-difficulty").value] || 16;
+    const current = Number(sel.value);
+    sel.textContent = "";
+    for (let n = 4; n <= max; ++n) {
+      const opt = document.createElement("option");
+      opt.value = String(n);
+      opt.textContent = n + "\u00d7" + n;
+      sel.appendChild(opt);
+    }
+    sel.value = String(Math.min(Math.max(current, 4), max));
+  }
+
+  $("new-difficulty").addEventListener("change", refreshSizeOptions);
+
   async function startGenerate() {
     if (genJobId !== null) {  // already following a job: just refresh it
       await pollGenerate();
@@ -389,6 +435,9 @@
       const { data } = await getJSON("/api/puzzles");
       setOnline(true);
       UI.fillPuzzleMenu(data.puzzles || []);
+      // Rebuilding the menu drops the selection; put it back on the
+      // loaded puzzle.
+      if (game && game.puzzle) syncPuzzleMenu(game.puzzle.id);
     } catch (e) {
       setOnline(false);
     }
@@ -506,6 +555,14 @@
   }
   if (initial) {
     if (Array.isArray(initial.puzzles)) UI.fillPuzzleMenu(initial.puzzles);
+    if (initial.feasibleMax) {
+      for (const d of ["easy", "medium", "hard"]) {
+        if (typeof initial.feasibleMax[d] === "number") {
+          feasibleMax[d] = initial.feasibleMax[d];
+        }
+      }
+      refreshSizeOptions();
+    }
     if (initial.state) applyState(initial.state);
     // A job may still run on the server after a page reload; the server
     // embeds it, so the progress bar shows on the first paint.

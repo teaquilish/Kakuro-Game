@@ -12,9 +12,12 @@ enum class DifficultyLevel { Easy, Medium, Hard };
 struct PuzzleAnalysis {
   DifficultyLevel difficulty = DifficultyLevel::Hard;
   int logicSteps = 0;       // forced digits the logic engine needs
-  int maxTechnique = 1;     // hardest technique index used (1..3)
+  int maxTechnique = 1;     // hardest technique index used (1..5)
   bool needsSearch = false; // the engine got stuck before solving
   long long searchNodes = 0;
+  // How many steps (forced digits and the eliminations/arrangements that
+  // led to them) used each technique, index 1..5.
+  int techniqueSteps[6] = {0, 0, 0, 0, 0, 0};
 };
 
 // Simulates solving `puzzle` (no digits entered) with the logic engine and

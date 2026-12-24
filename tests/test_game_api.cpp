@@ -741,9 +741,10 @@ void testGenerate(Fixture& f) {
   CHECK(s->find("puzzle")->find("id")->asString().rfind("generated/", 0) == 0);
 
   // --- cancel ---
-  // Medium at 16x16 cannot finish within the milliseconds until cancel.
+  // Hard 9x9 runs for seconds across its seeds (PROGRESS.md item 4),
+  // so the job is definitely still running when the cancel arrives.
   Result g2 = postJson(f, "/api/generate",
-                       R"({"difficulty":"medium","size":16,"timeLimitMs":60000})");
+                       R"({"difficulty":"hard","size":9,"timeLimitMs":60000})");
   CHECK_EQ(g2.status, 200);
   double jobId2 = parseBody(g2, "generate").find("jobId")->asNumber();
   // The page embeds the running job, so a reload shows the progress bar.

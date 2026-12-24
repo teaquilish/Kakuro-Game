@@ -10,6 +10,14 @@
 //       only one cell there can take it.
 //   3 - naked pairs and triples: digits locked to k cells in a run are
 //       ruled out for the other cells of that run.
+//   4 - run arrangement: every way the run can add up is listed; a way
+//       that cannot be arranged on the cells' possible digits is crossed
+//       out, and a digit no remaining arrangement can place leaves the
+//       run's cells (this is stricter than intersecting the digit sets).
+//   5 - overlapping sum comparison: two runs of equal length crossing in
+//       one cell; whatever the crossing cell holds, the remaining cells
+//       of both runs add up to the same total, so arrangement pairs that
+//       do not fit rule digits out for the crossing cell and the sides.
 
 #include <optional>
 #include <string>
@@ -95,6 +103,11 @@ class LogicEngine {
   std::optional<LogicStep> tryUniqueCombination();
   std::optional<LogicStep> tryHiddenSingle();
   std::optional<LogicStep> tryNakedSubset();
+  std::optional<LogicStep> tryRunArrangement();
+  std::optional<LogicStep> tryOverlapSumComparison();
+  // True when the digits of `mask` can be placed on `cells`, one digit
+  // per cell, each digit in that cell's candidates.
+  bool placeable(const std::vector<int>& cells, uint16_t mask) const;
   std::string runName(int runIndex) const;
   std::string cellName(int idx) const;
   std::string digitList(uint16_t mask) const;

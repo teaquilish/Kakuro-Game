@@ -20,10 +20,24 @@ Board specBoard() {
 }
 
 Board grid13() {
-  // 2x2 white block; the logic engine gets stuck here (needs search),
-  // but the puzzle itself is solvable.
+  // 2x2 white block with four different sums: technique 4 (run
+  // arrangement) rules digits out here, but the grid has several
+  // solutions, so no digit can ever be forced.
   std::string err;
   auto board = kakuro::parsePuzzleText("# # # #\n# 13\\ 10\\ #\n\\11 . . #\n\\12 . . #\n", &err);
+  if (!board) std::cerr << "parse failed: " << err << "\n";
+  return board.value_or(Board{});
+}
+
+Board wideGrid() {
+  // 2x2 white block whose four runs all sum to 7: every combination
+  // fits every cell of its runs, no digit is common to all
+  // combinations, and the equal-sum crossing pairs find nothing to
+  // rule out — no technique of the engine makes any progress, yet the
+  // grid is solvable (with several solutions).
+  std::string err;
+  auto board =
+      kakuro::parsePuzzleText("# # #\n# 7\\ 7\\\n\\7 . .\n\\7 . .\n", &err);
   if (!board) std::cerr << "parse failed: " << err << "\n";
   return board.value_or(Board{});
 }
@@ -103,10 +117,10 @@ void testBrokenWrongSum() {
 }
 
 void testEngineStuckOnSearchPuzzle() {
-  // The 13/10/11/12 grid: no human technique applies at the start,
+  // The all-7 grid: no technique of the engine applies at the start,
   // but a solution exists. (The grid has several solutions; that does
   // not matter here — what matters is engine-stuck vs solvable.)
-  Board board = grid13();
+  Board board = wideGrid();
   CHECK(board.whiteCellCount() == 4);  // guard against a vacuous test
   auto solved = kakuro::solveBoard(board);
   CHECK_MSG(solved.result != kakuro::SolveResult::None,
@@ -116,6 +130,25 @@ void testEngineStuckOnSearchPuzzle() {
   CHECK(result.chain.empty());
   CHECK(!result.forced.has_value());
   CHECK(result.problem.empty());
+}
+
+void testRunArrangementUnblocksOldSearchGrid() {
+  // The grid that used to stick the engine outright: technique 4 now
+  // rules digits out there (the grid has several solutions, so nothing
+  // can be forced, but the eliminations are real progress).
+  Board board = grid13();
+  auto result = kakuro::analyzeNext(board);
+  CHECK(result.problem.empty());
+  CHECK_MSG(!result.chain.empty(),
+            "expected run arrangement to make progress on the old grid");
+  bool sawArrangement = false;
+  for (const auto& step : result.chain) {
+    CHECK_MSG(step.technique == 4, "expected only technique-4 steps, got " +
+                                       std::to_string(step.technique));
+    if (step.technique == 4) sawArrangement = true;
+    CHECK_MSG(!step.reason.empty(), "step reason must be plain language");
+  }
+  CHECK(sawArrangement);
 }
 
 void testEngineStateApplyForced() {
@@ -162,6 +195,7 @@ int main() {
   RUN_TEST(testBrokenSumTooLarge);
   RUN_TEST(testBrokenWrongSum);
   RUN_TEST(testEngineStuckOnSearchPuzzle);
+  RUN_TEST(testRunArrangementUnblocksOldSearchGrid);
   RUN_TEST(testEngineStateApplyForced);
   RUN_TEST(testProblemAfterWrongEntryIsNotAHint);
   return tf::summary();

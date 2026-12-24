@@ -105,6 +105,14 @@ std::string GameApi::pageData() const {
   json::Value v = json::Value::makeObject();
   v.set("state", stateValue());
   v.set("puzzles", puzzleListValue());
+  // The largest grid that still delivers each difficulty, so the page
+  // can offer only sizes the generator can actually reach (item 4).
+  json::Value feasible = json::Value::makeObject();
+  for (DifficultyLevel d : {DifficultyLevel::Easy, DifficultyLevel::Medium,
+                            DifficultyLevel::Hard}) {
+    feasible.set(difficultyName(d), num(maxFeasibleSize(d)));
+  }
+  v.set("feasibleMax", feasible);
   // The running generation job (if any) rides along, so a page reload
   // shows the progress bar on the first paint instead of after a fetch.
   v.set("gen", genJobValue());

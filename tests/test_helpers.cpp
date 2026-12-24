@@ -147,6 +147,16 @@ Board grid13() {
   return board.value_or(Board{});
 }
 
+Board wideGrid() {
+  // 2x2 white block whose four runs all sum to 7: no technique of the
+  // logic engine makes any progress here, yet the grid is solvable.
+  std::string err;
+  auto board =
+      kakuro::parsePuzzleText("# # #\n# 7\\ 7\\\n\\7 . .\n\\7 . .\n", &err);
+  if (!board) std::cerr << "parse failed: " << err << "\n";
+  return board.value_or(Board{});
+}
+
 void testHintLevel1PointsWithoutSpoiling() {
   GameState gs = specGame();
   auto hint = kakuro::giveHint(gs, 1);
@@ -204,16 +214,60 @@ void testHintOnUnsolvablePosition() {
 }
 
 void testHintWhenEngineStuck() {
-  GameState gs = GameState(grid13());
+  // The all-7 grid: no technique applies at all, so the hint has to say
+  // so honestly instead of pretending to know something.
+  GameState gs = GameState(wideGrid());
   auto hint = kakuro::giveHint(gs, 1);
   CHECK_MSG(hint.ok, hint.message);
   CHECK_MSG(hint.message.find("No simple rule") != std::string::npos,
             hint.message);
   CHECK(!hint.cells.empty());
+  auto hint2 = kakuro::giveHint(gs, 2);
+  CHECK_MSG(hint2.message.find("No simple technique remains") !=
+                std::string::npos,
+            hint2.message);
   // Level 3 fills a digit from a solution.
   auto hint3 = kakuro::giveHint(gs, 3);
   CHECK_MSG(hint3.ok, hint3.message);
   CHECK(hint3.fillDigit >= 1 && hint3.fillDigit <= 9);
+}
+
+void testHintSharesChainWithoutForcedDigit() {
+  // The 13/10/11/12 grid has several solutions, so no digit can be
+  // forced there — but the engine does rule digits out (run
+  // arrangement), and a level-2 hint must share that finding instead of
+  // claiming nothing applies.
+  GameState gs = GameState(grid13());
+  auto hint1 = kakuro::giveHint(gs, 1);
+  CHECK_MSG(hint1.ok, hint1.message);
+  CHECK_MSG(hint1.message.find("ruled out") != std::string::npos,
+            hint1.message);
+  auto hint = kakuro::giveHint(gs, 2);
+  CHECK_MSG(hint.ok, hint.message);
+  CHECK_MSG(hint.message.find("ways of adding up") != std::string::npos,
+            hint.message);
+  CHECK_MSG(hint.message.find("forces a digit yet") != std::string::npos,
+            hint.message);
+  CHECK_MSG(hint.message.find("No simple technique remains") ==
+                std::string::npos,
+            hint.message);
+}
+
+void testHintOnSolvedBoard() {
+  // Finishing the puzzle and asking for a hint must not read as "this
+  // puzzle is stuck".
+  GameState gs = specGame();
+  for (int i = 0; i < 10 && !kakuro::puzzleComplete(gs.board()); ++i) {
+    auto hint = kakuro::giveHint(gs, 3);
+    CHECK_MSG(hint.ok, hint.message);
+  }
+  CHECK(kakuro::puzzleComplete(gs.board()));
+  for (int level = 1; level <= 3; ++level) {
+    auto hint = kakuro::giveHint(gs, level);
+    CHECK_MSG(hint.ok, hint.message);
+    CHECK_MSG(hint.message.find("already solved") != std::string::npos,
+              hint.message);
+  }
 }
 
 void testCheckSolvable() {
@@ -568,6 +622,8 @@ int main() {
   RUN_TEST(testHintOnMistakenBoard);
   RUN_TEST(testHintOnUnsolvablePosition);
   RUN_TEST(testHintWhenEngineStuck);
+  RUN_TEST(testHintSharesChainWithoutForcedDigit);
+  RUN_TEST(testHintOnSolvedBoard);
   RUN_TEST(testCheckSolvable);
   RUN_TEST(testCheckDeadEndVisible);
   RUN_TEST(testCheckDeadEndSilent);

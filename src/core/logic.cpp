@@ -176,6 +176,8 @@ std::optional<LogicStep> LogicEngine::nextStep() {
   if (auto s = tryUniqueCombination()) return s;
   if (auto s = tryHiddenSingle()) return s;
   if (auto s = tryNakedSubset()) return s;
+  if (auto s = tryRunArrangement()) return s;
+  if (auto s = tryOverlapSumComparison()) return s;
   return std::nullopt;
 }
 

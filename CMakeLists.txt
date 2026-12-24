@@ -24,6 +24,7 @@ add_library(kakuro_core
   src/core/solver.cpp
   src/core/gamestate.cpp
   src/core/logic.cpp
+  src/core/logic_techniques.cpp
   src/core/helpers.cpp
   src/core/analyzer.cpp
   src/core/generator.cpp

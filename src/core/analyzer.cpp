@@ -25,10 +25,19 @@ PuzzleAnalysis analyzePuzzle(const Board& puzzle) {
       stuck = true;
       break;
     }
+    // The eliminations and arrangements that led to the forced digit
+    // count as techniques the solve needed.
+    for (const LogicStep& insight : result.chain) {
+      int t = insight.technique;
+      if (t >= 1 && t <= 5) ++analysis.techniqueSteps[t];
+      if (t > maxTechnique) maxTechnique = t;
+    }
     const LogicStep& step = *result.forced;
     board.cell(board.rowOf(step.cell), board.colOf(step.cell)).digit = step.digit;
     ++steps;
-    if (step.technique > maxTechnique) maxTechnique = step.technique;
+    int t = step.technique;
+    if (t >= 1 && t <= 5) ++analysis.techniqueSteps[t];
+    if (t > maxTechnique) maxTechnique = t;
   }
   analysis.logicSteps = steps;
   analysis.maxTechnique = maxTechnique;
@@ -38,15 +47,22 @@ PuzzleAnalysis analyzePuzzle(const Board& puzzle) {
   auto outcome = solveBoard(puzzle, 2000000);
   analysis.searchNodes = outcome.nodes;
 
-  // Rating rules (tuned in phase 7 against generated puzzles; see DESIGN.md):
-  //  - Hard: the logic engine gets stuck (trial/deeper reasoning needed),
-  //    or the solution takes a very long chain of steps.
-  //  - Medium: needs naked pairs/triples (technique 3) or a chain longer
-  //    than 15 steps.
-  //  - Easy: short chains of simple techniques only.
-  if (analysis.needsSearch || steps > 60) {
+  // Rating rules (item 4 of the review): difficulty follows the hardest
+  // technique the solve needed and how often it was needed, not the step
+  // count. Techniques 1-2 are everyday reasoning, 3 (naked pairs and
+  // triples) is medium, 4 (run arrangement) and 5 (overlapping sum
+  // comparison) are hard; a stuck engine still means hard, but accepted
+  // puzzles never stick.
+  int hardest = 1;
+  for (int t = 1; t <= 5; ++t) {
+    if (analysis.techniqueSteps[t] > 0) hardest = t;
+  }
+  int freq = analysis.techniqueSteps[hardest];
+  if (analysis.needsSearch) {
     analysis.difficulty = DifficultyLevel::Hard;
-  } else if (maxTechnique >= 3 || steps > 15) {
+  } else if (hardest >= 5 || (hardest == 4 && freq >= 3)) {
+    analysis.difficulty = DifficultyLevel::Hard;
+  } else if (hardest >= 3) {
     analysis.difficulty = DifficultyLevel::Medium;
   } else {
     analysis.difficulty = DifficultyLevel::Easy;

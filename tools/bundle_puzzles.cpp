@@ -1,11 +1,11 @@
 // Creates the bundled puzzle library (SPEC phase 7): runs the generator
 // with a fixed plan of (difficulty, name, size, seed) and writes
 // <puzzles-dir>/<difficulty>/<name>.kakuro. The seeds make the result
-// reproducible; existing files are never overwritten, so reruns only fill
-// gaps. Every puzzle is written back through parse+solve to prove it
-// parses and has exactly one solution before it is kept.
+// reproducible; existing files are kept unless --force is given. Every
+// puzzle is written back through parse+solve to prove it parses and has
+// exactly one solution before it is kept.
 //
-// Usage: bundle_puzzles <puzzles-dir>
+// Usage: bundle_puzzles <puzzles-dir> [--force]
 
 #include <chrono>
 #include <cstdlib>
@@ -34,24 +34,27 @@ struct Plan {
   unsigned int seed;
 };
 
-// Measured-good combinations first (PROGRESS.md); the seed loop below
-// covers the rest inside each entry's deadline.
+// Measured-good combinations (PROGRESS.md, item 4): with >= 50% white
+// cells easy fits sizes 4..6, medium sizes 6..7 (size 8 is flaky) and
+// hard sizes 7..9 (9x9 takes about a second per seed, 12x12 does not fit
+// a 5 s budget). The seed loop below covers the rest inside each entry's
+// deadline.
 const Plan kPlan[] = {
-    {"easy", "welcome", 5, 1},
+    {"easy", "welcome", 4, 1},
+    {"easy", "garden", 5, 1},
+    {"easy", "meadow", 5, 2},
     {"easy", "stroll", 6, 1},
-    {"easy", "garden", 7, 2},
-    {"easy", "meadow", 7, 3},
-    {"easy", "sunrise", 8, 1},
-    {"medium", "climb", 9, 2},
-    {"medium", "ridge", 9, 5},
-    {"medium", "canyon", 10, 1},
-    {"medium", "plateau", 11, 1},
-    {"medium", "summit", 12, 1},
-    {"hard", "maze", 9, 1},
-    {"hard", "labyrinth", 12, 1},
-    {"hard", "vortex", 12, 2},
-    {"hard", "abyss", 13, 1},
-    {"hard", "tempest", 14, 1},
+    {"easy", "sunrise", 6, 2},
+    {"medium", "climb", 6, 1},
+    {"medium", "ridge", 6, 2},
+    {"medium", "canyon", 7, 1},
+    {"medium", "plateau", 7, 2},
+    {"medium", "summit", 7, 3},
+    {"hard", "maze", 7, 1},
+    {"hard", "labyrinth", 7, 2},
+    {"hard", "vortex", 7, 3},
+    {"hard", "abyss", 9, 1},
+    {"hard", "tempest", 9, 2},
 };
 
 DifficultyLevel levelOf(const char* name) {
@@ -98,15 +101,20 @@ bool verify(const std::string& text) {
 }  // namespace
 
 int main(int argc, char** argv) {
-  if (argc != 2) {
-    std::cerr << "usage: bundle_puzzles <puzzles-dir>\n";
+  if (argc < 2 || argc > 3) {
+    std::cerr << "usage: bundle_puzzles <puzzles-dir> [--force]\n";
     return 2;
   }
   const fs::path dir = argv[1];
+  const bool force = argc == 3 && std::string(argv[2]) == "--force";
+  if (argc == 3 && !force) {
+    std::cerr << "usage: bundle_puzzles <puzzles-dir> [--force]\n";
+    return 2;
+  }
   int failures = 0;
   for (const Plan& p : kPlan) {
     const fs::path file = dir / p.difficulty / (std::string(p.name) + ".kakuro");
-    if (fs::exists(file)) {
+    if (fs::exists(file) && !force) {
       std::cout << p.name << ": exists, keeping\n";
       continue;
     }
