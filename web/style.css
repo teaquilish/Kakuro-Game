@@ -346,7 +346,9 @@ main {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 14px;
+  /* 12 px like the rail's internal gap (§4); the message band adds its own
+     4 px, so the tray-to-band sight gap reads 16 px. */
+  gap: 12px;
   min-width: 0;
 }
 
@@ -570,7 +572,7 @@ main {
   display: flex;
   flex-direction: column;
   gap: 4px;
-  padding: 4px 2px;
+  padding: 4px;
 }
 
 .msg {
@@ -593,7 +595,7 @@ main {
 .msg.error::before {
   content: "!";
   font-weight: 700;
-  margin-right: 6px;
+  margin-right: 8px;
 }
 
 .msg.win {
@@ -634,7 +636,7 @@ main {
 .run-block h2 {
   font-size: 13.5px;
   font-weight: 650;
-  margin: 6px 0 4px;
+  margin: 8px 0 4px;
 }
 
 .run-reason {
@@ -650,7 +652,7 @@ main {
   list-style: none;
   display: flex;
   flex-wrap: wrap;
-  gap: 5px;
+  gap: 4px;
   margin: 4px 0;
   padding: 0;
 }
@@ -673,7 +675,7 @@ main {
 .combo-count {
   color: var(--text-quiet);
   font-size: 12.5px;
-  margin: 2px 0 6px;
+  margin: 4px 0 8px;
 }
 
 /* 2. Numpad: keycaps with a physical bottom edge (§6.4). */
@@ -807,7 +809,7 @@ main {
 #more-menu {
   position: absolute;
   right: 0;
-  bottom: calc(100% + 6px);
+  bottom: calc(100% + 8px);
   width: 100%;
   background: var(--panel);
   border: 1px solid var(--line);
@@ -823,7 +825,7 @@ main {
 #more-menu button {
   justify-content: flex-start;
   min-height: 38px;
-  padding: 0 10px;
+  padding: 0 12px;
   border: none;
   background: transparent;
   border-radius: var(--radius-chip);
@@ -834,7 +836,7 @@ main {
 /* The destructive item: mistake-coloured label + a hairline divider above. */
 #more-menu #btn-restart {
   color: var(--mistake-text);
-  margin-top: 6px;
+  margin-top: 8px;
   border-top: 1px solid var(--line);
 }
 
@@ -882,7 +884,7 @@ dialog h3 {
   border: 1px solid var(--line);
   border-radius: 12px;
   margin: 0 0 12px;
-  padding: 8px 12px 10px;
+  padding: 8px 12px;
 }
 
 .set-group legend {
@@ -891,24 +893,24 @@ dialog h3 {
   font-weight: 650;
   text-transform: uppercase;
   letter-spacing: 0.07em;
-  padding: 0 6px;
+  padding: 0 8px;
 }
 
 input[type="radio"],
 input[type="checkbox"] { accent-color: var(--accent); }
 
-.set-row { display: flex; gap: 14px; }
+.set-row { display: flex; gap: 12px; }
 
 .set-option {
   display: flex;
   gap: 8px;
   align-items: flex-start;
-  margin: 6px 0;
+  margin: 8px 0;
   font-size: 14px;
   cursor: pointer;
 }
 
-.set-option input { margin-top: 3px; }
+.set-option input { margin-top: 4px; }
 
 .set-close { text-align: right; margin-top: 4px; }
 
@@ -926,7 +928,7 @@ input[type="checkbox"] { accent-color: var(--accent); }
   border: 1px solid var(--line);
   border-radius: var(--radius-btn);
   padding: 10px 12px;
-  margin: 0 0 10px;
+  margin: 0 0 8px;
   font-family: var(--mono);
   font-size: 12.5px;
   line-height: 1.45;
@@ -942,7 +944,7 @@ input[type="checkbox"] { accent-color: var(--accent); }
   color: var(--text);
   border: 1px solid var(--line-strong);
   border-radius: var(--radius-btn);
-  padding: 8px 10px;
+  padding: 6px 10px;
   resize: vertical;
 }
 
@@ -962,7 +964,7 @@ input[type="checkbox"] { accent-color: var(--accent); }
   display: flex;
   align-items: center;
   gap: 8px;
-  margin-top: 10px;
+  margin-top: 8px;
 }
 
 .import-actions .grow { flex: 1; }
@@ -972,7 +974,7 @@ input[type="checkbox"] { accent-color: var(--accent); }
 #np-generate {
   display: grid;
   grid-template-columns: auto 1fr;
-  gap: 8px 10px;
+  gap: 8px;
   align-items: center;
 }
 
@@ -995,8 +997,8 @@ input[type="checkbox"] { accent-color: var(--accent); }
 #gen-progress {
   display: flex;
   align-items: center;
-  gap: 10px;
-  margin-top: 10px;
+  gap: 8px;
+  margin-top: 8px;
   background: var(--page);
   border-radius: var(--radius-btn);
   padding: 8px 12px;
@@ -1007,7 +1009,9 @@ input[type="checkbox"] { accent-color: var(--accent); }
 #gen-progress span { flex: 1; }
 #gen-progress button { min-height: 36px; padding: 0 12px; font-size: 13px; }
 
-#puzzle-list { display: flex; flex-direction: column; gap: 10px; }
+/* Group gaps (12) stay wider than the chip gaps inside a group (8), so the
+   bundling reads as groups, not one chip cloud. */
+#puzzle-list { display: flex; flex-direction: column; gap: 12px; }
 
 .pl-group h4 {
   margin: 0 0 4px;
@@ -1018,8 +1022,8 @@ input[type="checkbox"] { accent-color: var(--accent); }
   letter-spacing: 0.07em;
 }
 
-.pl-group .pl-items { display: flex; flex-wrap: wrap; gap: 6px; }
-.pl-items button { min-height: 36px; font-size: 13.5px; padding: 0 10px; }
+.pl-group .pl-items { display: flex; flex-wrap: wrap; gap: 8px; }
+.pl-items button { min-height: 36px; font-size: 13.5px; padding: 0 12px; }
 
 /* The puzzle being played: accent-soft + weight 650 (§5.7). */
 .pl-items button[aria-current="true"] {
@@ -1029,9 +1033,9 @@ input[type="checkbox"] { accent-color: var(--accent); }
   font-weight: 650;
 }
 
-#np-close { margin-top: 14px; text-align: right; }
+#np-close { margin-top: 12px; text-align: right; }
 
-#confirm-dialog p { margin: 0 0 14px; font-size: 15px; }
+#confirm-dialog p { margin: 0 0 12px; font-size: 15px; }
 #confirm-dialog form { display: flex; gap: 8px; justify-content: flex-end; }
 
 /* --- the win moment (§5.10) --------------------------------------------------- */
@@ -1060,7 +1064,7 @@ input[type="checkbox"] { accent-color: var(--accent); }
 }
 
 #win-card h2 {
-  margin: 0 0 6px;
+  margin: 0 0 8px;
   font-size: 22px;
   font-weight: 700;
   letter-spacing: -0.01em;
@@ -1077,7 +1081,7 @@ input[type="checkbox"] { accent-color: var(--accent); }
 #win-badge {
   width: 52px;
   height: 52px;
-  margin: 0 auto 10px;
+  margin: 0 auto 12px;
   border-radius: 50%;
   background: var(--done-bg);
   color: var(--done-text);
@@ -1110,7 +1114,7 @@ input[type="checkbox"] { accent-color: var(--accent); }
   main {
     flex-direction: column;
     gap: 8px;
-    padding: 4px 10px 12px;
+    padding: 4px 8px 12px;
   }
 
   #topbar { height: 48px; padding: 0 12px; }
@@ -1163,7 +1167,7 @@ input[type="checkbox"] { accent-color: var(--accent); }
   #message-area { min-height: 56px; }
 
   /* With More at the top of the rail, its menu opens downward. */
-  #more-menu { bottom: auto; top: calc(100% + 6px); }
+  #more-menu { bottom: auto; top: calc(100% + 8px); }
 }
 
 /* --- print (§5.13): a clean puzzle for offline play --------------------------- */
