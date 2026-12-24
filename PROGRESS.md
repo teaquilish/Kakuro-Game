@@ -1,7 +1,7 @@
 # PROGRESS
 
 ## Current phase
-Phase 8 done (review + five fixes/extras). Moving to Phase 9 (polish).
+All phases done (0-9). Definition of done checked at the bottom.
 
 ## Done
 - Phase 0-4 (see git log): repo, board/parser, combinations/rules, solver,
@@ -146,12 +146,38 @@ Phase 8 done (review + five fixes/extras). Moving to Phase 9 (polish).
   (they are exactly the five fixes above); none dropped. ctest 12/12,
   zero warnings.
 
+- Phase 9: README.md (what the game is, screenshot, rules, controls,
+  build steps for the tested system, puzzle file format, bundling tool),
+  MIT LICENSE (name from git config: teaquilish), screenshot.png.
+  Compliance audit: the only find_package is Threads; all includes are
+  std or project-local; the page links nothing outside 127.0.0.1 (the SVG
+  xmlns is a namespace identifier); every tracked file was written here.
+  Clean clone (into build/clean-clone) built from scratch by following
+  only the README — zero warnings — and ctest 12/12; its server serves
+  the 15 bundled puzzles. Removed the personal path from this file.
+
 ## Next step
-- Phase 9: polish — README, LICENSE (MIT, teaquilish), clean-clone build
-  check, final pass over the definition of done in SPEC.md.
+- none — the project is complete; see the definition-of-done checklist
+  below and the final summary in the conversation.
+
+## Definition of done (SPEC.md section 9)
+- [x] Clean clone builds by following the README (build/clean-clone).
+- [x] All tests pass (ctest 12/12 in the main build and the clone).
+- [x] A puzzle can be played start to finish in the browser (scripted
+      playthrough + screenshots: mistake, helpers, win banner).
+- [x] Hints, position check, solve, step solve, auto notes from the page.
+- [x] Critical review done; the five weakest points fixed (= the five
+      extras, each built and tested).
+- [x] Generator produces puzzles with exactly one solution (fuzz +
+      bundled test).
+- [x] 15 bundled puzzles (5/5/5), all checked by the solver.
+- [x] README, license and screenshot in place.
+- [x] Builds offline; contains nothing made by others.
+- [x] Everything committed locally; nothing pushed; no remote.
 
 ## Decisions
-- Working directory: `/home/yurii/Documents/Kakuro_game/kakuro`. Everything stays inside it.
+- Working directory: the `kakuro/` folder of this repository. Everything
+  stays inside it (no personal paths in committed files).
 - OS tested on: Linux (GCC 16.2.1, CMake 4.5.2). Will confirm in README.
 - git user.name is `teaquilish` (for MIT LICENSE per section 6).
 - Parser: tokens `#`, `.`, `D\A` (D/A >= 1 if present, no leading zeros); max 32x32;
