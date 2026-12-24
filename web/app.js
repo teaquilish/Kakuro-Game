@@ -408,7 +408,6 @@
 
   async function doStep() {
     if (!game) return;
-    closeMoreMenu();
     const data = await act("/api/solve", { mode: "step" });
     if (!data) return;
     if (data.ok) {
