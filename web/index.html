@@ -39,6 +39,33 @@
     <!-- The board is the star: centre stage, with the one fixed message
          area right under it. -->
     <section id="board-area" aria-label="Puzzle">
+      <!-- No game yet: the rule in one picture, then a way in. -->
+      <div id="empty-state" hidden>
+        <div id="demo" role="img" aria-label="Example: 1 and 2 add up to 3 across, 1 and 3 add up to 4 down">
+          <i></i>
+          <i class="cell clue has-down in-down"><b class="clue-down">4</b></i>
+          <i class="cell clue has-down"><b class="clue-down">3</b></i>
+          <i class="cell clue has-across in-across"><b class="clue-across">3</b></i>
+          <i class="cell white sel"><b class="digit">1</b></i>
+          <i class="cell white in-across"><b class="digit">2</b></i>
+          <i class="cell clue has-across"><b class="clue-across">4</b></i>
+          <i class="cell white in-down"><b class="digit">3</b></i>
+          <i class="cell white"><b class="digit">1</b></i>
+        </div>
+        <h1>Make every line add up</h1>
+        <p><span class="key-across">Blue</span> is the sum across,
+          <span class="key-down">orange</span> is the sum down. Use 1 to 9,
+          and never the same digit twice in a line.</p>
+        <div id="empty-start">
+          <button type="button" class="primary" data-difficulty="easy">Easy</button>
+          <button type="button" data-difficulty="medium">Medium</button>
+          <button type="button" data-difficulty="hard">Hard</button>
+        </div>
+        <div id="empty-more">
+          <button id="btn-empty-list" type="button">Choose a puzzle</button>
+          <button id="btn-empty-import" type="button">Import your own</button>
+        </div>
+      </div>
       <div id="grid"></div>
       <div id="message-area" aria-live="polite" aria-label="Hints and explanations"></div>
     </section>
@@ -223,12 +250,10 @@
   <!-- The win moment: one card, one gentle animation, the score. -->
   <div id="win-overlay" role="alert" hidden>
     <div id="win-card">
-      <div id="win-badge" aria-hidden="true">
-        <svg viewBox="0 0 16 16"><path d="M3.5 8.5l3 3 6-7" class="ic"/></svg>
-      </div>
       <h2>Solved!</h2>
       <p id="win-time"></p>
-      <button id="btn-win-close" class="primary" type="button">Keep looking at the board</button>
+      <button id="btn-win-new" class="primary" type="button">New puzzle</button>
+      <button id="btn-win-close" type="button">Look at the board</button>
     </div>
   </div>
 

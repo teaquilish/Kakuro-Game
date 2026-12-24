@@ -674,3 +674,24 @@ DON'T:
 - Phone rail order with the numpad last (thumb reach).
 - Print stylesheet: clean square-cell puzzle, chrome hidden.
 - Selected+mistake shows both signs (tint + ink ring).
+
+---
+
+## Update: "Two ways" (replaces the look above)
+
+Every kakuro cell belongs to two sums, so the page has two colours: **blue is
+across, orange is down**. The clue triangles, the runs of the selected cell
+and the runs panel all use them. The layout and behaviour rules above still
+hold; colours, tray, shadows and keycaps do not. `web/style.css` holds the
+current values.
+
+- A clue is one or two triangles leaning on the run they count. The strip of
+  page between them is the diagonal.
+- No tray: black cells without a clue are the page itself. On the white tray
+  they looked like playable cells.
+- Flat: no shadows, glows or blur. The selected cell has a thick ring, no tint.
+- Green is the main action and a finished run, red is a mistake.
+- Only the latest message shows, in a band of fixed height.
+- Phone: the nine digits are one row, so the whole game fits 390x800.
+- First visit: the rule in one picture and three difficulty buttons.
+- Text contrast is at least 4.5:1 in both themes.

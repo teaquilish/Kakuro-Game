@@ -1,134 +1,78 @@
-/* Kakuro — "Ink, paper, and one voltage" (REDESIGN.md).
-   A Swiss-minimal board game: neutral paper/ink surfaces, hairline geometry,
-   large calm digits, and a single electric accent reserved exclusively for
-   action — the board stays quiet, the buttons carry the voltage.
-   Surfaces sit on a value ramp (page → tray → panel → cell), borders are
-   hairlines, state rings are inset shadows, and one accent hue appears only
-   on action, focus and active modes. */
-
-/* --- shared geometry and motion (theme-independent, REDESIGN §7) --------- */
+/* Kakuro — "Two ways" (REDESIGN.md, last section).
+   Every kakuro cell belongs to two sums, so the page has two colours:
+   blue is across, orange is down. The clue triangles, the runs of the
+   selected cell and the panel all say it the same way. Everything else is
+   flat: white cells on a cool page, dark text, no shadows and no trays.
+   Green is the main action and a finished run, red is a mistake. */
 
 :root {
-  --radius-cell: clamp(4px, calc(var(--cell, 44px) * 0.14), 8px);
-  --radius-btn: 10px;
-  --radius-card: 14px;
-  --radius-tray: 16px;
-  --radius-dialog: 16px;
-  --radius-win: 20px;
-  --radius-chip: 8px;
+  --radius-btn: 6px;
+  --radius-card: 6px;
+  --radius-dialog: 8px;
+  --radius-chip: 4px;
   --gap-cell: 3px;
-  --rail-w: 300px;
+  --rail-w: 312px;
   --speed: 120ms;
   --ease: cubic-bezier(.2, 0, 0, 1);
-  /* Extensions of the shared block (used by the components below). */
   --mono: ui-monospace, "SF Mono", "Cascadia Mono", Consolas, monospace;
-  --shadow-win: 0 2px 4px rgba(0, 0, 0, .08), 0 32px 80px rgba(0, 0, 0, .28);
+  /* Text on the blue, orange and green fills: the same in both themes. */
+  --on-color: #14203A;
 }
-
-/* --- light theme: a near-white sheet of paper (REDESIGN §2.2) ------------ */
 
 :root[data-theme="light"] {
-  --page: #F4F5F8;
-  --tray: #FFFFFF;
+  --page: #DDE6F2;
   --panel: #FFFFFF;
   --cell-white: #FFFFFF;
-  --cell-border: #E3E5EE;
-  --cell-border-hover: #C7CCDD;
-  --clue-bg: #ECEEF4;
-  --clue-num: #333A5C;
-  --clue-line: #5F6788;
-  --text: #1E2130;
-  --text-quiet: #646A80;
-  --line: #E7E8EF;
-  --line-strong: #D5D8E4;
-  --accent: #4F46E5;
-  --accent-hover: #4338CA;
-  --accent-press: #3730A3;
-  --on-accent: #FFFFFF;
-  --accent-soft: #EEF0FE;
-  --accent-soft-text: #4338CA;
-  --sel: #E4E2FB;
-  --sel-digit: #1E2130;
-  /* The indigo ring reads on the selection tint and on the mistake tint. */
-  --sel-ring: #4F46E5;
-  --run-hl: #EEF0F6;
-  --done-bg: #E3F6E8;
-  --done-text: #1B5E3A;
-  --done-solid: #15803D;
-  --on-done-solid: #FFFFFF;
-  --helper-digit: #0369A1;
-  --helper-bg: #EAF3FB;
-  --mistake-text: #B03040;
-  --mistake-bg: #FFE3E6;
+  --inset: #EDF2F9;
+  --text: #14203A;
+  --text-quiet: #4C5974;
+  --line: #D3DDEB;
+  --line-strong: #A9B7CD;
+  --across: #A9CBFF;
+  --across-on: #6FA8FF;
+  --across-cell: #DCEAFF;
+  --down: #FFC7A1;
+  --down-on: #FF9F63;
+  --down-cell: #FFE8D9;
+  --go: #8CE3A6;
+  --go-hover: #74D992;
+  --ring: #14203A;
+  --done-bg: #D5F5DE;
+  --done-text: #145232;
+  --helper-digit: #1F5FBF;
+  --mistake-text: #A81836;
+  --mistake-bg: #FFD0D9;
   --btn-bg: #FFFFFF;
-  --btn-hover-bg: #F1F2F7;
-  --btn-hover-border: #B9BECF;
-  --key-edge: #DFE2EC;
-  --focus: #4F46E5;
-  --shadow-card: 0 1px 2px rgba(24, 26, 40, .05), 0 8px 24px rgba(24, 26, 40, .07);
-  --shadow-tray: 0 1px 2px rgba(24, 26, 40, .04), 0 12px 32px rgba(24, 26, 40, .08);
-  --shadow-primary: 0 1px 2px rgba(79, 70, 229, .35), 0 6px 16px rgba(79, 70, 229, .25);
-  --shadow-dialog: 0 2px 4px rgba(0, 0, 0, .06), 0 24px 64px rgba(0, 0, 0, .18);
-  --backdrop: rgba(20, 22, 35, .45);
-  /* Extensions: hover lift, primary glow steps, and the dark-only top
-     catch-light (invisible here). */
-  --shadow-lift: 0 2px 8px rgba(24, 26, 40, .10);
-  --shadow-primary-hover: 0 1px 2px rgba(79, 70, 229, .35), 0 8px 20px rgba(79, 70, 229, .30);
-  --shadow-primary-press: 0 1px 2px rgba(79, 70, 229, .35);
-  --catchlight: inset 0 1px 0 rgba(255, 255, 255, 0);
+  --btn-hover-bg: #EDF2F9;
+  --backdrop: rgba(221, 230, 242, .82);
 }
 
-/* --- dark theme: a near-black console where light colours glow (§2.3) ---- */
-
 :root[data-theme="dark"] {
-  --page: #0B0C11;
-  --tray: #12141B;
-  --panel: #171923;
-  --cell-white: #1A1D27;
-  --cell-border: #272B39;
-  --cell-border-hover: #3A4054;
-  --clue-bg: #242938;
-  --clue-num: #E9EBF5;
-  --clue-line: #99A0BE;
-  --text: #F2F3F7;
-  --text-quiet: #9CA1B5;
-  --line: #232734;
-  --line-strong: #333949;
-  --accent: #5A52F2;
-  --accent-hover: #635BF4;
-  --accent-press: #4941D9;
-  --on-accent: #FFFFFF;
-  --accent-soft: #262347;
-  --accent-soft-text: #B4B0FB;
-  --sel: #2A2750;
-  --sel-digit: #F2F3F7;
-  /* The indigo ring reads on the selection tint, on the dark cells and on
-     the mistake tint (spec/03 §2.3). */
-  --sel-ring: #8B85F6;
-  --run-hl: #2A2E3E;
-  --done-bg: #17301F;
-  --done-text: #D9F5E3;
-  --done-solid: #2FBF71;
-  --on-done-solid: #06230F;
-  --helper-digit: #7CC4F8;
-  --helper-bg: #16222E;
-  --mistake-text: #FFA6AD;
-  --mistake-bg: #421A24;
-  --btn-bg: #1D202B;
-  --btn-hover-bg: #242836;
-  --btn-hover-border: #454C63;
-  --key-edge: #08090D;
-  --focus: #8B85F6;
-  --shadow-card: 0 1px 2px rgba(0, 0, 0, .5), 0 8px 24px rgba(0, 0, 0, .45);
-  --shadow-tray: 0 1px 2px rgba(0, 0, 0, .5), 0 12px 32px rgba(0, 0, 0, .5);
-  --shadow-primary: 0 1px 2px rgba(0, 0, 0, .4), 0 6px 18px rgba(90, 82, 242, .35);
-  --shadow-dialog: 0 2px 4px rgba(0, 0, 0, .5), 0 24px 64px rgba(0, 0, 0, .6);
-  --backdrop: rgba(0, 0, 0, .6);
-  --shadow-lift: 0 2px 8px rgba(0, 0, 0, .4);
-  --shadow-primary-hover: 0 1px 2px rgba(0, 0, 0, .4), 0 8px 20px rgba(90, 82, 242, .45);
-  --shadow-primary-press: 0 1px 2px rgba(0, 0, 0, .4);
-  /* The dark top catch-light (§7): cards, tray, dialogs and keys. */
-  --catchlight: inset 0 1px 0 rgba(255, 255, 255, .03);
+  --page: #0E131D;
+  --panel: #1A2232;
+  --cell-white: #263044;
+  --inset: #263044;
+  --text: #F1F5FC;
+  --text-quiet: #B0BCD2;
+  --line: #2D384E;
+  --line-strong: #4A5872;
+  --across: #7FAEF2;
+  --across-on: #A9CBFF;
+  --across-cell: #29426A;
+  --down: #EDA377;
+  --down-on: #FFC7A1;
+  --down-cell: #573A29;
+  --go: #8CE3A6;
+  --go-hover: #A6EDBB;
+  --ring: #FFFFFF;
+  --done-bg: #1F4A35;
+  --done-text: #C9F5D8;
+  --helper-digit: #A9CBFF;
+  --mistake-text: #FFB9C5;
+  --mistake-bg: #6A1F33;
+  --btn-bg: #263044;
+  --btn-hover-bg: #34405A;
+  --backdrop: rgba(14, 19, 29, .82);
 }
 
 * { box-sizing: border-box; }
@@ -153,41 +97,38 @@ body {
 
 .quiet { color: var(--text-quiet); }
 
-/* --- top bar (§5.1) -------------------------------------------------------- */
+/* --- top bar ----------------------------------------------------------------- */
 
 #topbar {
   display: flex;
   align-items: center;
   gap: 12px;
-  height: 56px;
-  padding: 0 20px;
-  background: var(--page);
-  border-bottom: 1px solid var(--line);
+  width: 100%;
+  max-width: 1240px;
+  margin: 0 auto;
+  padding: 16px 24px 8px;
 }
 
 #puzzle-title {
   display: flex;
   align-items: baseline;
-  gap: 8px;
+  gap: 10px;
   min-width: 0;
 }
 
 #puzzle-name {
-  font-size: 16px;
-  font-weight: 700;
-  letter-spacing: -0.01em;
+  display: block;
+  font-size: 28px;
+  line-height: 1.2;
+  font-weight: 800;
+  letter-spacing: -0.03em;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
+#puzzle-name::first-letter { text-transform: uppercase; }
 
-/* Difficulty tag: an uppercase micro-label (§3). */
-#puzzle-difficulty {
-  font-size: 11.5px;
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
-}
+#puzzle-difficulty { font-size: 15px; font-weight: 500; }
 
 /* Narrow phones: the top bar must not truncate the puzzle name or wrap
    the button. The label shortens, the difficulty tag steps aside. */
@@ -207,14 +148,14 @@ body {
 }
 
 #timer {
-  font-size: 14px;
-  font-weight: 500;
+  font-size: 20px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
   font-variant-numeric: tabular-nums;
-  color: var(--text-quiet);
-  padding: 0 4px;
+  padding: 0 8px;
 }
 
-/* Icon-only settings button: a 40x40 square (§6.2). */
+/* Icon-only settings button: a 40x40 square */
 #btn-settings {
   width: 40px;
   height: 40px;
@@ -222,7 +163,7 @@ body {
   padding: 0;
 }
 
-/* --- buttons: one system, one primary per view (§6) ----------------------- */
+/* --- buttons: one system, one primary per view ----------------------- */
 
 button {
   font-family: inherit;
@@ -230,11 +171,10 @@ button {
   font-weight: 600;
   line-height: 1.2;
   color: var(--text);
-  /* Secondary is the base body: flat fill, hairline border, no shadow. */
   background: var(--btn-bg);
-  border: 1px solid var(--line-strong);
+  border: 0;
   border-radius: var(--radius-btn);
-  padding: 0 18px;
+  padding: 0 16px;
   min-height: 44px;
   cursor: pointer;
   display: inline-flex;
@@ -248,66 +188,34 @@ button {
               transform var(--speed) var(--ease);
 }
 
-button:hover:not(:disabled) {
-  background: var(--btn-hover-bg);
-  border-color: var(--btn-hover-border);
-  box-shadow: var(--shadow-lift);
-}
+button:hover:not(:disabled) { background: var(--btn-hover-bg); }
 
 button:active:not(:disabled) { transform: translateY(1px); }
 
-/* Focus is designed, not tolerated (§6.6): mouse clicks never show it. */
+/* Focus is designed, not tolerated: mouse clicks never show it. */
 button:focus-visible,
 input:focus-visible,
 select:focus-visible,
 textarea:focus-visible {
-  outline: 2px solid var(--focus);
+  outline: 3px solid var(--ring);
   outline-offset: 2px;
 }
 
-/* The single primary per view: solid accent, its own glow (§6.1). The glow
-   is the eye-catching move — on the neutral page the only coloured object is
-   the thing you can do next. */
+/* The single primary per view: light green, dark label. */
 button.primary {
-  background: var(--accent);
-  border-color: transparent;
-  color: var(--on-accent);
+  background: var(--go);
+  color: var(--on-color);
   font-size: 15px;
-  font-weight: 650;
-  box-shadow: var(--shadow-primary);
+  font-weight: 700;
 }
+button.primary:hover:not(:disabled) { background: var(--go-hover); }
 
-button.primary:hover:not(:disabled) {
-  background: var(--accent-hover);
-  border-color: transparent;
-  box-shadow: var(--shadow-primary-hover);
-}
+button:disabled { opacity: 0.45; cursor: default; }
 
-button.primary:active:not(:disabled) {
-  background: var(--accent-press);
-  border-color: transparent;
-  box-shadow: var(--shadow-primary-press);
-  transform: translateY(1px);
-}
+/* Generating: looks disabled but stays focusable. */
+button.busy { opacity: 0.45; cursor: default; pointer-events: none; }
 
-/* Disabled is quiet, not broken (§6.7). Placed after the button types so it
-   also collapses their shadows. */
-button:disabled {
-  opacity: 0.45;
-  cursor: default;
-  box-shadow: none;
-}
-
-/* Loading (Generate, §6.7): the quiet disabled look, but the button stays
-   focusable — pointer-events only mute the mouse, the focus ring remains. */
-button.busy {
-  opacity: 0.45;
-  cursor: default;
-  box-shadow: none;
-  pointer-events: none;
-}
-
-/* Icons are strokes, never emoji (§6 principle 5). */
+/* Icons are strokes, never emoji. */
 button svg { width: 16px; height: 16px; flex: none; }
 svg .ic {
   fill: none;
@@ -318,25 +226,24 @@ svg .ic {
 }
 svg circle:not(.ic) { fill: currentColor; stroke: none; }
 
-/* A pressed/toggled tool (Notes): accent-soft fill + soft text + weight 650
-   — the fill+weight pair is the non-colour sign (§2.5, §6.4). The
-   #tools-row variants carry id specificity so they beat the keycap rules
-   below, including while hovered. */
+/* An active mode (Notes) is inverted: impossible to miss. */
 button[aria-pressed="true"],
-button.active {
-  background: var(--accent-soft);
-  border-color: var(--accent-soft);
-  color: var(--accent-soft-text);
-  font-weight: 650;
+button.active,
+button[aria-pressed="true"]:hover:not(:disabled) {
+  background: var(--text);
+  color: var(--page);
 }
 
-/* --- main layout: board centre, quiet rail right (§4) ---------------------- */
+/* --- main layout: board centre, quiet rail right ---------------------- */
 
 main {
   flex: 1;
   display: flex;
-  gap: 20px;
-  padding: 16px 20px 24px;
+  gap: 32px;
+  width: 100%;
+  max-width: 1240px;
+  margin: 0 auto;
+  padding: 8px 24px 20px;
   min-height: 0;
 }
 
@@ -346,107 +253,76 @@ main {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  /* 12 px like the rail's internal gap (§4); the message band adds its own
-     4 px, so the tray-to-band sight gap reads 16 px. */
   gap: 12px;
   min-width: 0;
 }
 
-/* --- the board tray and grid (§5.2) ----------------------------------------
-   #grid is the tray: it groups the puzzle into one designed object. Black
-   cells without a clue show the tray colour (the recorded deviation from
-   REVIEW.md's "invisible black cells": the objection was weight, and the
-   tray is light, never a heavy black box). fit() in grid.js reads this
-   padding so the cells still use the space they have. */
+/* --- the board ----------------------------------------------------------------
+   No tray: the puzzle's own shape stands on the page. fit() in grid.js sets
+   --cell. */
 
 #grid {
-  /* Re-declared here (not only on :root) so it scales with the live --cell
-     that grid.js sets on this element. */
-  --radius-cell: clamp(4px, calc(var(--cell, 44px) * 0.14), 8px);
   display: grid;
   grid-template-columns: repeat(var(--cols, 9), var(--cell, 44px));
   grid-auto-rows: var(--cell, 44px);
   gap: var(--gap-cell);
-  background: var(--tray);
-  border-radius: var(--radius-tray);
-  padding: 10px;
-  box-shadow: var(--shadow-tray), var(--catchlight);
 }
 
-/* An empty grid frame (no puzzle yet) would be a stray strip. */
 #grid:empty { display: none; }
 
-.cell { position: relative; }
+.cell { position: relative; border-radius: 4px; }
 
-/* White cell (§5.3): hairline via inset shadow so geometry never shifts. */
 .cell.white {
   background: var(--cell-white);
-  border-radius: var(--radius-cell);
-  box-shadow: inset 0 0 0 1px var(--cell-border);
   cursor: pointer;
   display: flex;
   align-items: center;
   justify-content: center;
 }
 
-.cell.white:hover {
-  box-shadow: inset 0 0 0 1px var(--cell-border-hover);
-}
+.cell.white:hover { box-shadow: inset 0 0 0 2px var(--line-strong); }
 
-/* Clue-less black cells show the tray through them. */
-.cell.black { background: transparent; }
-
-.cell.clue {
-  background: var(--clue-bg);
-  border-radius: var(--radius-cell);
-  overflow: hidden;
-}
-
-/* The diagonal runs top-left → bottom-right: the across number lives in the
-   top-right triangle, the down number in the bottom-left one. It stays
-   PLAINLY VISIBLE — 2 px, hard stops, well above the 3:1 graphic minimum in
-   both themes and on phones (§5.4). Do not thin it. */
-.cell.clue::before {
+/* A clue is one or two triangles, each leaning on the run it counts: blue
+   top right for across, orange bottom left for down. The strip of page
+   between them is the diagonal. */
+.cell.clue { overflow: hidden; }
+.cell.clue.has-across::before,
+.cell.clue.has-down::after {
   content: "";
   position: absolute;
   inset: 0;
-  background: linear-gradient(
-      to top right,
-      transparent calc(50% - 1px),
-      var(--clue-line) calc(50% - 1px),
-      var(--clue-line) calc(50% + 1px),
-      transparent calc(50% + 1px));
+  transition: background-color var(--speed) var(--ease);
 }
-
-/* Numbers keep ≥ 8% clearance from the line (§5.4). */
-.clue-down {
-  position: absolute;
-  left: 12%;
-  bottom: 4%;
-  font-size: calc(var(--cell, 44px) * 0.30);
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-  color: var(--clue-num);
-  line-height: 1;
+.cell.clue.has-across::before {
+  background: var(--across);
+  clip-path: polygon(3px 0, 100% 0, 100% calc(100% - 3px));
 }
+.cell.clue.has-down::after {
+  background: var(--down);
+  clip-path: polygon(0 3px, 0 100%, calc(100% - 3px) 100%);
+}
+.cell.clue.in-across::before { background: var(--across-on); }
+.cell.clue.in-down::after { background: var(--down-on); }
 
+.clue-down,
 .clue-across {
   position: absolute;
-  right: 10%;
-  top: 6%;
-  font-size: calc(var(--cell, 44px) * 0.30);
-  font-weight: 600;
+  z-index: 1;
+  font-size: calc(var(--cell, 44px) * 0.32);
+  font-weight: 750;
+  letter-spacing: -0.02em;
   font-variant-numeric: tabular-nums;
-  color: var(--clue-num);
+  color: var(--on-color);
   line-height: 1;
 }
+.clue-down { left: 9%; bottom: 8%; }
+.clue-across { right: 9%; top: 8%; }
 
-/* Digits are large and calm; every number on screen is tabular (§3). */
 .digit {
-  font-size: calc(var(--cell, 44px) * 0.55);
-  font-weight: 650;
+  font-size: calc(var(--cell, 44px) * 0.6);
+  font-weight: 700;
   line-height: 1;
-  letter-spacing: -0.02em;
+  letter-spacing: -0.03em;
   font-variant-numeric: tabular-nums;
   color: var(--text);
 }
@@ -472,37 +348,20 @@ main {
 
 .note.on { visibility: visible; }
 
-/* Cell states — one colour per job, and a sign beyond colour (§2.5).
-   Paint order (later wins): run highlight → finished run → helper tint →
-   selection → cursor → helper digit/dot → guess → mistake. The mistake is
-   deliberately last: its tint and solid underline beat every other state,
-   so selected+mistake keeps the tint while the ring says "you are here on a
-   wrong cell", and a guess's dash never survives a mistake. */
+/* Cell states, later wins. Each has a sign beyond colour. */
 
-/* 1. Cells in the same runs as the selection: decorative context. */
-.cell.white.hl { background: var(--run-hl); }
+/* The two runs of the selected cell. */
+.cell.white.in-across { background: var(--across-cell); }
+.cell.white.in-down { background: var(--down-cell); }
 
-/* 2. Finished run: the sum fits (not that the digits are correct). */
+/* Finished run: the sum fits (not that the digits are correct). */
 .cell.white.done { background: var(--done-bg); }
 .cell.white.done .digit { color: var(--done-text); }
 
-/* 3. Helper-filled tint (the digit sign comes after the selection below, so
-   a selected helper cell keeps its blue digit on the selection tint). */
-.cell.white.helper { background: var(--helper-bg); }
+/* Where you are: a thick ring. */
+.cell.white.sel { box-shadow: inset 0 0 0 3px var(--ring); }
 
-/* 4. Selected: soft indigo tint is where you are; the 2 px inset ring and
-   its shape are the sign beyond colour. */
-.cell.white.sel {
-  background: var(--sel);
-  box-shadow: inset 0 0 0 2px var(--sel-ring);
-}
-.cell.white.sel .digit { color: var(--sel-digit); }
-
-/* 5. Keyboard cursor: position without claiming selection — ring, no tint. */
-.cell.white.cursor { box-shadow: inset 0 0 0 2px var(--sel-ring); }
-
-/* 6. Helper-filled digit: ocean blue (deliberately far from the indigo
-   accent) + a 5 px corner dot so the state survives monochrome rendering. */
+/* Filled by a helper: blue digit and a corner dot. */
 .cell.white.helper .digit { color: var(--helper-digit); }
 .cell.white.helper::after {
   content: "";
@@ -515,7 +374,7 @@ main {
   background: var(--helper-digit);
 }
 
-/* 7. Try-mode guess: the digit keeps its colour; the dashed underline is
+/* Try-mode guess: the digit keeps its colour; the dashed underline is
    the sign (a mistake's solid underline overrides it). */
 .cell.guess .digit {
   text-decoration: underline;
@@ -524,7 +383,7 @@ main {
   text-underline-offset: 3px;
 }
 
-/* 8. Mistake: red tint + solid 2 px underline. Never colour alone, and it
+/* Mistake: red tint + solid 2 px underline. Never colour alone, and it
    wins over every state above it. */
 .cell.white.flag { background: var(--mistake-bg); }
 .cell.white.flag .digit {
@@ -535,14 +394,14 @@ main {
   text-underline-offset: 2px;
 }
 
-/* Try mode on: the pad says so — every digit typed becomes a guess (§5.5). */
+/* Try mode on: the pad says so — every digit typed becomes a guess. */
 #numpad.try {
-  outline: 2px dashed var(--accent);
+  outline: 2px dashed var(--text);
   outline-offset: 3px;
-  border-radius: 12px;
+  border-radius: var(--radius-btn);
 }
 
-/* --- motion: seasoning, not sauce (§4, §5.3) -------------------------------- */
+/* --- motion ------------------------------------------------------------------ */
 
 @keyframes pop {
   0% { transform: scale(0.8); }
@@ -552,11 +411,17 @@ main {
 .digit.pop { animation: pop 160ms var(--ease); }
 
 @keyframes donePulse {
-  0% { background: var(--done-bg); }
-  40% { background: color-mix(in srgb, var(--done-bg) 90%, var(--done-solid)); }
-  100% { background: var(--done-bg); }
+  40% { background: var(--go); }
 }
 .cell.done-pulse { animation: donePulse 400ms var(--ease); }
+
+/* The win: one ripple runs over the board, corner to corner. */
+@keyframes ripple {
+  40% { transform: translateY(-18%); background: var(--go); }
+}
+#grid.won .cell.white {
+  animation: ripple 420ms var(--ease) calc(var(--wave) * 35ms);
+}
 
 /* Reduced motion kills everything, by system setting or by the page flag. */
 @media (prefers-reduced-motion: reduce) {
@@ -564,49 +429,58 @@ main {
 }
 :root[data-reduce="1"] * { animation: none !important; transition: none !important; }
 
-/* --- the fixed message area (§5.6): never moves the layout ------------------ */
+/* --- the fixed message area: never moves the layout ------------------ */
 
 #message-area {
   width: min(100%, 560px);
-  min-height: 64px;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  padding: 4px;
+  height: 48px;
+  overflow-y: auto;
+  text-align: center;
+  font-size: 15px;
 }
 
-.msg {
-  background: var(--panel);
-  border: 1px solid var(--line);
-  border-radius: var(--radius-btn);
-  padding: 8px 12px;
-  font-size: 13.5px;
-  font-weight: 450;
-  color: var(--text-quiet);
+/* Only the latest message shows; older ones never push the board around. */
+.msg:nth-child(n+2) { display: none; }
+.msg { color: var(--text-quiet); }
+.msg.hint { color: var(--text); font-weight: 500; }
+.msg.error { color: var(--mistake-text); font-weight: 600; }
+.msg.error::before { content: "! "; font-weight: 800; }
+.msg.win { color: var(--text); font-weight: 600; }
+
+/* --- first visit -------------------------------------------------------------- */
+
+#empty-state { --cell: 76px; max-width: 460px; text-align: center; }
+#demo {
+  display: inline-grid;
+  grid-template-columns: repeat(3, var(--cell));
+  grid-auto-rows: var(--cell);
+  gap: var(--gap-cell);
 }
-
-.msg.hint { color: var(--text); }
-
-/* Error: red tint + text + a "!" glyph prefix — colour is never alone. */
-.msg.error {
-  background: var(--mistake-bg);
-  color: var(--mistake-text);
+#demo i, #demo b { font-style: normal; }
+#demo .cell { cursor: default; }
+#empty-state h1 {
+  margin: 28px 0 8px;
+  font-size: 36px;
+  line-height: 1.1;
+  font-weight: 800;
+  letter-spacing: -0.035em;
 }
-.msg.error::before {
-  content: "!";
-  font-weight: 700;
-  margin-right: 8px;
+#empty-state p { margin: 0 0 24px; font-size: 16px; color: var(--text-quiet); }
+.key-across, .key-down {
+  color: var(--on-color);
+  font-weight: 600;
+  padding: 0 5px;
+  border-radius: var(--radius-chip);
 }
+.key-across { background: var(--across); }
+.key-down { background: var(--down); }
+#empty-start { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+#empty-start button { min-height: 52px; font-size: 16px; font-weight: 700; }
+#empty-more { margin-top: 8px; }
+#empty-more button { background: transparent; text-decoration: underline; text-underline-offset: 3px; }
+.no-game #rail, .no-game #timer, .no-game #message-area:empty { display: none; }
 
-.msg.win {
-  background: var(--done-bg);
-  color: var(--done-text);
-}
-
-.msg:nth-child(n+2) { opacity: 0.65; }
-.msg:nth-child(n+3) { opacity: 0.4; }
-
-/* --- the rail (§5.5) --------------------------------------------------------- */
+/* --- the rail --------------------------------------------------------- */
 
 #rail {
   width: var(--rail-w);
@@ -621,8 +495,7 @@ main {
 #runs-info {
   background: var(--panel);
   border-radius: var(--radius-card);
-  box-shadow: var(--shadow-card), var(--catchlight);
-  padding: 14px 16px;
+  padding: 16px;
   max-height: 42vh;
   overflow-y: auto;
 }
@@ -647,10 +520,28 @@ main {
 .run-block + .run-block { border-top: 1px solid var(--line); }
 
 .run-block h2 {
-  font-size: 13.5px;
-  font-weight: 650;
+  font-size: 15px;
+  font-weight: 600;
   margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  white-space: pre;
 }
+.run-sum {
+  min-width: 40px;
+  padding: 5px 8px;
+  border-radius: var(--radius-chip);
+  text-align: center;
+  font-size: 20px;
+  line-height: 1.1;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+  color: var(--on-color);
+}
+.run-block.across .run-sum { background: var(--across-on); }
+.run-block.down .run-sum { background: var(--down-on); }
 
 .run-purpose {
   color: var(--text-quiet);
@@ -677,7 +568,7 @@ main {
 }
 
 .combo {
-  background: var(--page);
+  background: var(--inset);
   border-radius: var(--radius-chip);
   padding: 2px 7px;
   font-size: 13px;
@@ -697,76 +588,35 @@ main {
   margin: 0;
 }
 
-/* 2. Numpad: keycaps with a physical bottom edge (§6.4). */
+/* 2. Numpad: the same flat squares as the board. */
 #numpad {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
-  gap: 8px;
+  gap: var(--gap-cell);
 }
-
 #numpad button {
-  min-height: 48px;
+  min-height: 52px;
   padding: 0;
-  font-size: 18px;
-  font-weight: 600;
+  border-radius: 4px;
+  font-size: 24px;
+  font-weight: 700;
   font-variant-numeric: tabular-nums;
 }
 
-/* 3. Tools row: the same keycap treatment, smaller (§6.4). */
+/* 3. Tools row. */
 #tools-row {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
-  gap: 8px;
+  gap: var(--gap-cell);
 }
-
 #tools-row button {
-  min-height: 38px;
+  min-height: 40px;
   font-size: 13.5px;
   padding: 0 4px;
   gap: 6px;
+  border-radius: 4px;
 }
-
 #tools-row button svg { width: 15px; height: 15px; }
-
-/* Keycaps: fill + hairline + a 2 px bottom edge, so they look pressable at
-   rest. Press collapses the edge — the key physically bottoms out. */
-#numpad button,
-#tools-row button {
-  background: var(--btn-bg);
-  border: 1px solid var(--line-strong);
-  border-radius: var(--radius-btn);
-  box-shadow: 0 2px 0 0 var(--key-edge), var(--catchlight);
-}
-
-#numpad button:hover:not(:disabled),
-#tools-row button:hover:not(:disabled) {
-  background: var(--btn-hover-bg);
-  border-color: var(--btn-hover-border);
-  /* The edge stays on hover. */
-}
-
-#numpad button:active:not(:disabled),
-#tools-row button:active:not(:disabled) {
-  transform: translateY(2px);
-  box-shadow: none;
-}
-
-/* Disabled keys go quiet: no edge, no shadow. */
-#numpad button:disabled,
-#tools-row button:disabled {
-  box-shadow: none;
-}
-
-/* The pressed Notes mode must survive the id-specific keycap rules above. */
-#tools-row button[aria-pressed="true"],
-#tools-row button.active,
-#tools-row button[aria-pressed="true"]:hover,
-#tools-row button.active:hover {
-  background: var(--accent-soft);
-  border-color: var(--accent-soft);
-  color: var(--accent-soft-text);
-  font-weight: 650;
-}
 
 /* Try mode: a quiet line above the pad while the mode is on. */
 #try-note {
@@ -775,8 +625,7 @@ main {
   text-align: center;
 }
 
-/* 4. Keep/Discard: deliberately asymmetric — commit is coloured, retreat is
-   neutral (§6.5). No glow: the green solid already reads "yes". */
+/* 4. Keep/Discard: keep is coloured, discard is neutral. */
 #guess-row {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -785,15 +634,8 @@ main {
 
 #guess-row button { min-height: 44px; }
 
-#btn-keep {
-  background: var(--done-solid);
-  border-color: transparent;
-  color: var(--on-done-solid);
-  font-weight: 650;
-}
-
-#btn-keep:hover:not(:disabled) { filter: brightness(0.95); }
-#btn-keep:active:not(:disabled) { filter: brightness(0.9); }
+#btn-keep { background: var(--go); color: var(--on-color); font-weight: 700; }
+#btn-keep:hover:not(:disabled) { background: var(--go-hover); }
 
 /* 5. Main row: Hint is the one primary of the view. */
 #main-row {
@@ -813,17 +655,16 @@ main {
 
 #btn-combos-toggle { display: none; }
 
-/* 7. More: a full-width ghost trigger + menu (§5.9, §6.3). */
+/* 7. More: a full-width ghost trigger + menu. */
 #more-wrap { position: relative; }
 
 #btn-more {
   width: 100%;
   min-height: 44px;
   background: transparent;
-  border-color: transparent;
 }
 
-#btn-more:hover:not(:disabled) { background: var(--btn-hover-bg); }
+#btn-more:hover:not(:disabled) { background: var(--panel); }
 
 #more-menu {
   position: absolute;
@@ -831,9 +672,8 @@ main {
   bottom: calc(100% + 8px);
   width: 100%;
   background: var(--panel);
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  box-shadow: var(--shadow-dialog);
+  border: 2px solid var(--ring);
+  border-radius: var(--radius-dialog);
   padding: 6px;
   display: flex;
   flex-direction: column;
@@ -852,45 +692,36 @@ main {
 
 #more-menu button:hover:not(:disabled) { background: var(--btn-hover-bg); }
 
-/* The destructive item: mistake-coloured label + a hairline divider above. */
+/* The destructive item: mistake-coloured label. */
 #more-menu #btn-restart {
   color: var(--mistake-text);
-  margin-top: 8px;
-  border-top: 1px solid var(--line);
 }
 
-/* --- dialogs (§5.7, §5.8) ---------------------------------------------------- */
+/* --- dialogs ---------------------------------------------------- */
 
 dialog {
-  border: 1px solid var(--line);
+  border: 2px solid var(--ring);
   border-radius: var(--radius-dialog);
   background: var(--panel);
   color: var(--text);
   padding: 20px 24px 18px;
   max-width: min(92vw, 460px);
-  box-shadow: var(--shadow-dialog), var(--catchlight);
 }
 
-dialog::backdrop {
-  background: var(--backdrop);
-  -webkit-backdrop-filter: blur(3px);
-  backdrop-filter: blur(3px);
-}
+dialog::backdrop { background: var(--backdrop); }
 
 dialog h2 {
   margin: 0 0 12px;
-  font-size: 18px;
-  font-weight: 700;
-  letter-spacing: -0.01em;
+  font-size: 26px;
+  line-height: 1.2;
+  font-weight: 800;
+  letter-spacing: -0.03em;
 }
 
-/* h3 is a 12 px UPPERCASE quiet micro-heading. */
 dialog h3 {
   margin: 16px 0 8px;
-  font-size: 12px;
-  font-weight: 650;
-  text-transform: uppercase;
-  letter-spacing: 0.07em;
+  font-size: 14px;
+  font-weight: 600;
   color: var(--text-quiet);
 }
 
@@ -901,22 +732,20 @@ dialog h3 {
    their native look but match the system accent. */
 .set-group {
   border: 1px solid var(--line);
-  border-radius: 12px;
+  border-radius: var(--radius-card);
   margin: 0 0 12px;
   padding: 8px 12px;
 }
 
 .set-group legend {
   color: var(--text-quiet);
-  font-size: 12px;
-  font-weight: 650;
-  text-transform: uppercase;
-  letter-spacing: 0.07em;
+  font-size: 14px;
+  font-weight: 600;
   padding: 0 8px;
 }
 
 input[type="radio"],
-input[type="checkbox"] { accent-color: var(--accent); }
+input[type="checkbox"] { accent-color: var(--helper-digit); }
 
 .set-row { display: flex; gap: 12px; }
 
@@ -942,7 +771,7 @@ input[type="checkbox"] { accent-color: var(--accent); }
 }
 
 #import-example {
-  background: var(--page);
+  background: var(--inset);
   color: var(--text);
   border: 1px solid var(--line);
   border-radius: var(--radius-btn);
@@ -966,10 +795,6 @@ input[type="checkbox"] { accent-color: var(--accent); }
   padding: 6px 10px;
   resize: vertical;
 }
-
-:root[data-theme="dark"] #import-text { background: var(--page); }
-
-#import-text:hover { border-color: var(--btn-hover-border); }
 
 #import-result {
   min-height: 20px;
@@ -1008,8 +833,6 @@ input[type="checkbox"] { accent-color: var(--accent); }
   padding: 6px 10px;
 }
 
-#np-generate select:hover { border-color: var(--btn-hover-border); }
-
 /* Generate is the dialog's one primary: full width, 48 px. */
 #btn-generate { grid-column: 1 / -1; min-height: 48px; }
 
@@ -1018,7 +841,7 @@ input[type="checkbox"] { accent-color: var(--accent); }
   align-items: center;
   gap: 8px;
   margin-top: 8px;
-  background: var(--page);
+  background: var(--inset);
   border-radius: var(--radius-btn);
   padding: 8px 12px;
   font-size: 13.5px;
@@ -1034,30 +857,28 @@ input[type="checkbox"] { accent-color: var(--accent); }
 
 .pl-group h4 {
   margin: 0 0 4px;
-  font-size: 12px;
-  font-weight: 650;
+  font-size: 14px;
+  font-weight: 600;
   color: var(--text-quiet);
-  text-transform: uppercase;
-  letter-spacing: 0.07em;
 }
+.pl-group h4::first-letter, .pl-items button::first-letter { text-transform: uppercase; }
 
 .pl-group .pl-items { display: flex; flex-wrap: wrap; gap: 8px; }
 .pl-items button { min-height: 36px; font-size: 13.5px; padding: 0 12px; }
 
-/* The puzzle being played: accent-soft + weight 650 (§5.7). */
-.pl-items button[aria-current="true"] {
-  background: var(--accent-soft);
-  border-color: var(--accent-soft);
-  color: var(--accent-soft-text);
-  font-weight: 650;
-}
+/* Buttons on a white panel need a fill of their own. */
+dialog button:not(.primary), #win-card button:not(.primary) { background: var(--inset); }
+dialog button:not(.primary):hover, #win-card button:not(.primary):hover { background: var(--line); }
+
+/* The puzzle being played. */
+dialog .pl-items button[aria-current="true"] { background: var(--text); color: var(--panel); }
 
 #np-close { margin-top: 12px; text-align: right; }
 
 #confirm-dialog p { margin: 0 0 12px; font-size: 15px; }
 #confirm-dialog form { display: flex; gap: 8px; justify-content: flex-end; }
 
-/* --- the win moment (§5.10) --------------------------------------------------- */
+/* --- the win moment --------------------------------------------------- */
 
 #win-overlay {
   position: fixed;
@@ -1065,59 +886,36 @@ input[type="checkbox"] { accent-color: var(--accent); }
   display: flex;
   align-items: center;
   justify-content: center;
-  background: rgba(8, 9, 12, 0.55);
-  -webkit-backdrop-filter: blur(4px);
-  backdrop-filter: blur(4px);
+  background: var(--backdrop);
   z-index: 50;
+  /* Let the ripple cross the board first. */
+  animation: fadeIn 200ms var(--ease) 700ms backwards;
 }
 
 #win-card {
   background: var(--panel);
-  color: var(--text);
-  border-radius: var(--radius-win);
-  box-shadow: var(--shadow-win), var(--catchlight);
-  padding: 28px 36px;
-  max-width: min(92vw, 440px);
-  text-align: center;
-  animation: winIn 260ms var(--ease);
+  border: 2px solid var(--ring);
+  border-radius: var(--radius-dialog);
+  padding: 28px;
+  width: min(92vw, 360px);
 }
-
 #win-card h2 {
-  margin: 0 0 8px;
-  font-size: 22px;
-  font-weight: 700;
-  letter-spacing: -0.01em;
+  margin: 0 0 4px;
+  font-size: 44px;
+  line-height: 1.05;
+  font-weight: 800;
+  letter-spacing: -0.04em;
 }
-
 #win-card p {
-  margin: 0 0 16px;
-  font-size: 14px;
+  margin: 0 0 24px;
   color: var(--text-quiet);
   font-variant-numeric: tabular-nums;
 }
+#win-card button { width: 100%; min-height: 48px; margin-top: 8px; }
 
-/* The badge is the one celebratory colour moment. */
-#win-badge {
-  width: 52px;
-  height: 52px;
-  margin: 0 auto 12px;
-  border-radius: 50%;
-  background: var(--done-bg);
-  color: var(--done-text);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-#win-badge svg { width: 24px; height: 24px; }
+@keyframes fadeIn { from { opacity: 0; } }
 
-#btn-win-close { width: 100%; min-height: 48px; }
-
-@keyframes winIn {
-  0% { transform: scale(0.9) translateY(10px); }
-  100% { transform: scale(1) translateY(0); }
-}
-
-/* --- offline banner (§5.11) ---------------------------------------------------- */
+/* --- offline banner ---------------------------------------------------- */
 
 #offline-banner {
   background: var(--mistake-bg);
@@ -1127,21 +925,21 @@ input[type="checkbox"] { accent-color: var(--accent); }
   font-size: 13.5px;
 }
 
-/* --- phone layout (§5.12): numpad last, for thumb reach ---------------------- */
+/* --- phone layout: numpad last, for thumb reach ---------------------- */
 
 @media (max-width: 860px) {
   main {
     flex-direction: column;
     gap: 8px;
-    padding: 4px 8px 12px;
+    padding: 4px 8px 8px;
   }
 
-  #topbar { height: 48px; padding: 0 12px; }
+  #topbar { padding: 4px 8px; }
+  #puzzle-name { font-size: 22px; }
+  #topbar-right { gap: 4px; }
+  #topbar button, #btn-combos-toggle { padding: 0 12px; }
   #btn-new-puzzle { min-height: 44px; }
   #btn-settings { width: 44px; height: 44px; min-width: 44px; min-height: 44px; }
-
-  /* The tray breathes a little less on small screens. */
-  #grid { padding: 8px; }
 
   #rail {
     width: 100%;
@@ -1176,20 +974,23 @@ input[type="checkbox"] { accent-color: var(--accent); }
   #guess-row { grid-column: 1 / -1; grid-row: 7; }
   #numpad { grid-column: 1 / -1; grid-row: 8; }
 
-  /* Every tappable control ≥ 44 px on phones; the numpad gets 52 and the
-     main row stays 48 (§4, §5.12). */
-  #numpad button { min-height: 52px; }
+  /* All nine digits in one row, so the whole game fits the screen. Every
+     control stays at least 44 px high. */
+  #numpad { grid-template-columns: repeat(9, 1fr); }
+  #numpad button { min-height: 56px; }
   #main-row button { min-height: 48px; }
   #tools-row button, #guess-row button { min-height: 44px; }
   #check-followups button, #btn-more, #more-menu button { min-height: 44px; }
   .pl-items button, #gen-progress button { min-height: 44px; }
-  #message-area { min-height: 56px; }
+  #message-area { height: 44px; font-size: 14px; }
+  #empty-state { --cell: 64px; padding: 0 8px; }
+  #empty-state h1 { font-size: 30px; }
 
   /* With More at the top of the rail, its menu opens downward. */
   #more-menu { bottom: auto; top: calc(100% + 8px); }
 }
 
-/* --- print (§5.13): a clean puzzle for offline play --------------------------- */
+/* --- print: a clean puzzle for offline play --------------------------- */
 
 @media print {
   #topbar, #rail, #message-area, #offline-banner, dialog, #win-overlay {
@@ -1200,10 +1001,6 @@ input[type="checkbox"] { accent-color: var(--accent); }
   #grid {
     --cell: 34px !important;
     gap: 0;
-    padding: 0;
-    background: #fff;
-    box-shadow: none;
-    border-radius: 0;
   }
   /* The #grid scope out-specifies every cell state rule: a printed puzzle
      is always a clean, stateless one. */
@@ -1212,8 +1009,12 @@ input[type="checkbox"] { accent-color: var(--accent); }
     box-shadow: inset 0 0 0 1px #999;
     border-radius: 0;
   }
-  #grid .cell.clue { background: #fff; border-radius: 0; }
+  #grid .cell.clue { box-shadow: inset 0 0 0 1px #999; border-radius: 0; }
   #grid .cell.clue::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    clip-path: none;
     background: linear-gradient(
         to top right,
         transparent calc(50% - 0.75px),
@@ -1221,6 +1022,9 @@ input[type="checkbox"] { accent-color: var(--accent); }
         #444 calc(50% + 0.75px),
         transparent calc(50% + 0.75px));
   }
+  #grid .cell.clue::after, #grid .cell.white::after { display: none; }
+  /* A colour still fading out must not reach the paper. */
+  #grid .cell::before { transition: none; }
   .clue-down, .clue-across { color: #000; }
   .digit, .note { display: none; }
   .msg { display: none; }

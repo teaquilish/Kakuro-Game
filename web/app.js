@@ -12,6 +12,7 @@
   let notesMode = false;
   let online = true;
   let winOverlayShown = false;
+  let pageLoading = true;   // the state the page opened with: no win card
   let lastPuzzleId = null;  // restored from sessionStorage at startup
   let hintLevel = 1;        // one Hint button cycles 1 -> 2 -> 3 -> 1
   let assistMode = "classic"; // the assist setting, mirrored from the server
@@ -106,7 +107,8 @@
     // Win moment bookkeeping.
     if (game.won && !winOverlayShown) {
       winOverlayShown = true;
-      UI.showWin(game);
+      // Reloading a page with a solved board is not a new win.
+      if (!pageLoading) UI.showWin(game);
     } else if (!game.won && winOverlayShown) {
       winOverlayShown = false;
       UI.hideWin();
@@ -145,6 +147,8 @@
   }
 
   function render(stagger) {
+    $("empty-state").hidden = game !== null;
+    document.body.classList.toggle("no-game", game === null);
     Grid.update(game, { selected, notesMode, stagger: stagger || [] });
     UI.updatePanel(game, selected);
     UI.updateTimer(game);
@@ -749,6 +753,20 @@
     $("btn-combos-toggle").setAttribute("aria-expanded", show ? "true" : "false");
   });
   $("new-difficulty").addEventListener("change", refreshSizeOptions);
+  // First visit: one click on a difficulty starts a game of that kind, in
+  // the largest size it delivers. The window shows the progress.
+  $("empty-state").addEventListener("click", (e) => {
+    const b = e.target.closest("button[data-difficulty]");
+    if (!b) return;
+    $("new-difficulty").value = b.dataset.difficulty;
+    refreshSizeOptions();
+    $("gen-size").value = $("gen-size").lastElementChild.value;
+    UI.openNewPuzzle();
+    startGenerate();
+  });
+  wire("btn-empty-list", UI.openNewPuzzle);
+  wire("btn-empty-import", openImport);
+  wire("btn-win-new", () => { UI.hideWin(); UI.openNewPuzzle(); });
   $("win-overlay").addEventListener("click", (e) => {
     if (e.target.id === "win-overlay" || e.target.id === "btn-win-close") {
       UI.hideWin();
@@ -776,6 +794,7 @@
       refreshSizeOptions();
     }
     if (initial.state) applyState(initial.state);
+    pageLoading = false;
     // With no game yet, the embedded settings still show in the window.
     if (typeof initial.assist === "string") assistMode = initial.assist;
     if (typeof initial.tryMode === "boolean") tryOn = initial.tryMode;
@@ -819,6 +838,6 @@
   } catch (e) { /* ignore */ }
 
   loadPuzzleList();
-  refresh();
+  refresh().then(() => { pageLoading = false; });
   window.setInterval(refresh, 1000);
 })();

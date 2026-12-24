@@ -169,7 +169,7 @@ const UI = (() => {
     card.style.animation = "";
     pushMessage("Puzzle solved in " + fmtTime(game.winTimeMs) + "." + score,
                 "win");
-    $("btn-win-close").focus();
+    $("btn-win-new").focus();
   }
 
   function hideWin() {
@@ -218,8 +218,12 @@ const UI = (() => {
       const block = document.createElement("div");
       block.className = "run-block";
       const h = document.createElement("h2");
-      h.textContent = run.sum + " " + (run.horizontal ? "across" : "down") +
-          " · " + run.cells.length + " cells";
+      block.classList.add(run.horizontal ? "across" : "down");
+      const sum = document.createElement("span");
+      sum.className = "run-sum";
+      sum.textContent = String(run.sum);
+      h.append(sum, " " + (run.horizontal ? "across" : "down") +
+          " · " + run.cells.length + " cells");
       block.appendChild(h);
       const purpose = document.createElement("p");
       purpose.className = "run-purpose";
