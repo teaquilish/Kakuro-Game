@@ -46,13 +46,18 @@ json::Value GameApi::stateValue() const {
   s.set("cols", num(board.cols()));
 
   json::Value cells = json::Value::makeArray();
-  for (const Cell& c : board.cells()) {
+  const std::vector<uint8_t>& helper = gs.helperFlags();
+  for (size_t i = 0; i < board.cells().size(); ++i) {
+    const Cell& c = board.cells()[i];
     json::Value v = json::Value::makeObject();
     v.set("kind", str(kindName(c.kind)));
     v.set("clueDown", num(c.clueDown));
     v.set("clueAcross", num(c.clueAcross));
     v.set("digit", num(c.digit));
     v.set("notes", num(c.notes));
+    // 1 when a helper (hint, solve, step) filled this digit; the page
+    // tints those differently from the player's own.
+    v.set("helper", num(helper[i]));
     cells.push(v);
   }
   s.set("cells", cells);

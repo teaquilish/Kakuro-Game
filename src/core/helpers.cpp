@@ -127,7 +127,7 @@ HintResult giveHint(GameState& gs, int level) {
     // Level 3: fill the digit as an undoable move.
     int r = board.rowOf(step.cell);
     int c = board.colOf(step.cell);
-    if (!gs.setDigit(r, c, step.digit)) {
+    if (!gs.setDigit(r, c, step.digit, true)) {
       result.message = "Could not fill the digit (the cell changed?).";
       return result;
     }
@@ -194,7 +194,7 @@ HintResult giveHint(GameState& gs, int level) {
     return result;
   }
   int digit = solution.cells()[static_cast<size_t>(target)].digit;
-  if (!gs.setDigit(board.rowOf(target), board.colOf(target), digit)) {
+  if (!gs.setDigit(board.rowOf(target), board.colOf(target), digit, true)) {
     result.message = "Could not fill the digit.";
     return result;
   }
@@ -355,6 +355,8 @@ FillSolutionResult fillSolution(GameState& gs) {
     ch.newDigit = solDigit;
     ch.oldNotes = c.notes;
     ch.newNotes = 0;
+    ch.oldHelper = gs.helperFlags()[static_cast<size_t>(idx)];
+    ch.newHelper = 1;  // the solve button fills for the player
     changes.push_back(ch);
   }
   if (!changes.empty() && !gs.applyChanges(changes)) {
@@ -427,7 +429,8 @@ StepSolveResult stepSolve(GameState& gs) {
       return result;
     }
     int digit = solution.cells()[static_cast<size_t>(target)].digit;
-    if (!gs.setDigit(gs.board().rowOf(target), gs.board().colOf(target), digit)) {
+    if (!gs.setDigit(gs.board().rowOf(target), gs.board().colOf(target), digit,
+                     true)) {
       result.error = "Could not apply the move.";
       return result;
     }
@@ -448,7 +451,7 @@ StepSolveResult stepSolve(GameState& gs) {
   // Logic-forced move.
   int r = gs.board().rowOf(step->cell);
   int c = gs.board().colOf(step->cell);
-  if (!gs.setDigit(r, c, step->digit)) {
+  if (!gs.setDigit(r, c, step->digit, true)) {
     result.error = "Could not apply the move.";
     return result;
   }

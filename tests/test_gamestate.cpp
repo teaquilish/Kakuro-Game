@@ -1,4 +1,5 @@
 // Tests for game state: entry, notes, undo/redo, restart, timer, save/load.
+#include <sstream>
 #include <string>
 
 #include "core/gamestate.h"
@@ -209,6 +210,55 @@ void testScoreCounters() {
   CHECK_EQ(gs.hintsUsed(), 0);
 }
 
+void testHelperFilledDigits() {
+  // Digits filled by a helper feature carry a flag the page shows in a
+  // different colour; player entry, undo/redo, restart and save/load all
+  // keep it honest.
+  GameState gs = specGame();
+  int idx = gs.board().index(1, 1);
+  CHECK(gs.setDigit(1, 1, 1, true));
+  CHECK_EQ((int)gs.helperFlags()[static_cast<size_t>(idx)], 1);
+  gs.undo();
+  CHECK_EQ((int)gs.helperFlags()[static_cast<size_t>(idx)], 0);
+  gs.redo();
+  CHECK_EQ((int)gs.helperFlags()[static_cast<size_t>(idx)], 1);
+  // The player typing over the same cell clears the helper mark.
+  CHECK(gs.setDigit(1, 1, 1));
+  CHECK_EQ((int)gs.helperFlags()[static_cast<size_t>(idx)], 0);
+  // A batch move (solve button style) carries its own flags.
+  kakuro::CellChange ch;
+  ch.cell = gs.board().index(1, 2);
+  ch.newDigit = 2;
+  ch.newHelper = 1;
+  CHECK(gs.applyChanges({ch}));
+  CHECK_EQ((int)gs.helperFlags()[static_cast<size_t>(gs.board().index(1, 2))],
+           1);
+  // Restart clears every flag.
+  gs.restart();
+  CHECK_EQ((int)gs.helperFlags()[static_cast<size_t>(idx)], 0);
+  CHECK_EQ((int)gs.helperFlags()[static_cast<size_t>(gs.board().index(1, 2))],
+           0);
+  // Save/load keeps the flags; a save naming a cell that does not
+  // exist is rejected like any other bad line.
+  GameState gs2 = specGame();
+  gs2.setDigit(1, 1, 1, true);
+  std::string err;
+  auto back = GameState::deserialize(gs2.serialize(), &err);
+  CHECK_MSG(back.has_value(), err);
+  if (!back) return;
+  CHECK_EQ((int)back->helperFlags()[static_cast<size_t>(idx)], 1);
+  CHECK(gs2.serialize().find("H ") != std::string::npos);
+  std::string bad;
+  std::istringstream src(gs2.serialize());
+  std::string line;
+  while (std::getline(src, line)) {
+    if (line.rfind("H ", 0) == 0) line = "H 999999";
+    bad += line + "\n";
+  }
+  CHECK_MSG(!GameState::deserialize(bad, &err).has_value(),
+            "an H line naming a missing cell must be rejected");
+}
+
 void testSaveLoadRoundTrip() {
   GameState gs = specGame();
   gs.setDigit(1, 1, 1);
@@ -261,6 +311,7 @@ int main() {
   RUN_TEST(testRevealedDoesNotCountAsWin);
   RUN_TEST(testBatchMoveIsOneUndo);
   RUN_TEST(testScoreCounters);
+  RUN_TEST(testHelperFilledDigits);
   RUN_TEST(testSaveLoadRoundTrip);
   RUN_TEST(testSaveLoadInvalid);
   return tf::summary();

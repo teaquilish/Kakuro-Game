@@ -1,5 +1,6 @@
 #include "core/gamestate.h"
 
+#include <algorithm>
 #include <cstdlib>
 #include <sstream>
 
@@ -15,24 +16,32 @@ GameState::GameState(Board puzzle) : puzzle_(std::move(puzzle)) {
     cell.digit = 0;
     cell.notes = 0;
   }
+  helper_.assign(board_.cells().size(), 0);
 }
 
 bool GameState::whiteAt(int r, int c) const {
   return board_.inBounds(r, c) && board_.cell(r, c).kind == CellKind::White;
 }
 
-bool GameState::setDigit(int r, int c, int digit) {
+bool GameState::setDigit(int r, int c, int digit, bool helper) {
   if (!whiteAt(r, c)) return false;
   if (digit < 0 || digit > 9) return false;
   Cell& cell = board_.cell(r, c);
-  if (cell.digit == digit && cell.notes == 0) return false;  // nothing changes
+  int idx = board_.index(r, c);
+  uint8_t newHelper = helper ? 1 : 0;
+  if (cell.digit == digit && cell.notes == 0 &&
+      helper_[static_cast<size_t>(idx)] == newHelper) {
+    return false;  // nothing changes
+  }
   Move move;
   CellChange change;
-  change.cell = board_.index(r, c);
+  change.cell = idx;
   change.oldDigit = cell.digit;
   change.newDigit = digit;
   change.oldNotes = cell.notes;
   change.newNotes = 0;  // entering a digit clears pencil notes
+  change.oldHelper = helper_[static_cast<size_t>(idx)];
+  change.newHelper = newHelper;
   move.changes.push_back(change);
   return applyMove(std::move(move));
 }
@@ -95,6 +104,7 @@ void GameState::replayMove(const Move& move) {
     Cell& cell = board_.cell(r, c);
     cell.digit = ch.newDigit;
     cell.notes = ch.newNotes;
+    helper_[static_cast<size_t>(ch.cell)] = ch.newHelper;
   }
 }
 
@@ -105,6 +115,7 @@ void GameState::revertMove(const Move& move) {
     Cell& cell = board_.cell(r, c);
     cell.digit = ch.oldDigit;
     cell.notes = ch.oldNotes;
+    helper_[static_cast<size_t>(ch.cell)] = ch.oldHelper;
   }
 }
 
@@ -134,6 +145,7 @@ void GameState::restart() {
   mistakes_ = 0;
   hintsUsed_ = 0;
   revealed_ = false;
+  std::fill(helper_.begin(), helper_.end(), 0);
 }
 
 void GameState::addElapsedMs(long long ms) {
@@ -161,6 +173,7 @@ std::string GameState::serialize() const {
     const Cell& cell = board_.cells()[static_cast<size_t>(idx)];
     if (cell.digit > 0) out << "D " << idx << " " << cell.digit << "\n";
     if (cell.notes != 0) out << "N " << idx << " " << cell.notes << "\n";
+    if (helper_[static_cast<size_t>(idx)] != 0) out << "H " << idx << "\n";
   }
   return out.str();
 }
@@ -186,6 +199,7 @@ std::optional<GameState> GameState::deserialize(const std::string& data, std::st
   long long hints = 0;
   std::vector<std::pair<int, int>> digits;   // (cell, digit)
   std::vector<std::pair<int, int>> notes;    // (cell, mask)
+  std::vector<int> helperCells;              // cells filled by a helper
   while (std::getline(in, line)) {
     if (!line.empty() && line.back() == '\r') line.pop_back();
     if (line == "ENDPUZZLE") {
@@ -232,6 +246,16 @@ std::optional<GameState> GameState::deserialize(const std::string& data, std::st
       notes.emplace_back(cell, mask);
       continue;
     }
+    if (line.rfind("H ", 0) == 0) {
+      // Older saves lack the line; those cells simply are not helper
+      // filled.
+      int cell = 0;
+      if (std::sscanf(line.c_str(), "H %d", &cell) != 1) {
+        return fail("malformed H line: " + line);
+      }
+      helperCells.push_back(cell);
+      continue;
+    }
     return fail("unknown save line: " + line);
   }
   if (!sawPuzzle) return fail("save file has no PUZZLE section");
@@ -255,6 +279,12 @@ std::optional<GameState> GameState::deserialize(const std::string& data, std::st
       return fail("save refers to cell " + std::to_string(cell) + " which does not exist");
     }
     gs.board().cells()[static_cast<size_t>(cell)].notes = static_cast<uint16_t>(mask);
+  }
+  for (int cell : helperCells) {
+    if (cell < 0 || cell >= static_cast<int>(gs.helperFlags().size())) {
+      return fail("save refers to cell " + std::to_string(cell) + " which does not exist");
+    }
+    gs.helper_[static_cast<size_t>(cell)] = 1;
   }
   gs.elapsedMs_ = elapsed;
   gs.revealed_ = revealed != 0;

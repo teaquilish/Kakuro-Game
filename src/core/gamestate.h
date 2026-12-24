@@ -19,6 +19,10 @@ struct CellChange {
   int newDigit = 0;
   uint16_t oldNotes = 0;
   uint16_t newNotes = 0;
+  // Whether the new digit was filled by a helper (hint, solve, step)
+  // rather than typed by the player; the page tints those differently.
+  uint8_t oldHelper = 0;
+  uint8_t newHelper = 0;
 };
 
 // A single undoable action: one or more cell changes applied together.
@@ -36,8 +40,10 @@ class GameState {
 
   // --- actions; each returns false when the action is not applicable ---
   // digit: 1..9 to enter, 0 to clear. Entering a digit clears that cell's
-  // pencil notes as part of the same move.
-  bool setDigit(int r, int c, int digit);
+  // pencil notes as part of the same move. `helper` marks a digit filled
+  // by a helper feature (hint, solve, step by step) instead of the
+  // player; the page shows those in a different colour.
+  bool setDigit(int r, int c, int digit, bool helper = false);
   bool toggleNote(int r, int c, int digit);
   bool clearNotes(int r, int c);
   // Applies many changes as one move (used by the solve button).
@@ -66,6 +72,10 @@ class GameState {
   long long winTimeMs() const { return winTimeMs_; }
 
   size_t moveCount() const { return history_.size(); }
+
+  // Per-cell helper flags (1 = the digit was filled by a helper), indexed
+  // like Board::cells(); the page tints those digits differently.
+  const std::vector<uint8_t>& helperFlags() const { return helper_; }
 
   // --- session score ---
   // Counters for the win message. A mistake is a digit entry that makes
@@ -98,6 +108,7 @@ class GameState {
   long long mistakes_ = 0;
   long long hintsUsed_ = 0;
   bool revealed_ = false;
+  std::vector<uint8_t> helper_;
 };
 
 }  // namespace kakuro

@@ -455,12 +455,30 @@ void testHintEndpoint(Fixture& f) {
   Value v2 = parseBody(r2, "hint2");
   CHECK(v2.find("ok")->asBool());
   CHECK(v2.find("message")->asString().find("3-across") != std::string::npos);
-  // Level 3: fill (1,1) with 1, undoably.
+  // Level 3: fill (1,1) with 1, undoably, and mark it helper-filled.
   Result r3 = postJson(f, "/api/hint", R"({"level":3})");
   Value v3 = parseBody(r3, "hint3");
   CHECK(v3.find("ok")->asBool());
   CHECK_EQ(v3.find("fillDigit")->asInt(), 1);
   CHECK_EQ(cellDigit(*stateOf(v3), 1, 1), 1);
+  const Value* s3 = stateOf(v3);
+  CHECK(s3 != nullptr);
+  if (s3 != nullptr) {
+    const Value& cell = s3->find("cells")->asArray()[1 * 3 + 1];
+    CHECK_EQ(cell.find("helper")->asInt(), 1);
+  }
+  // Player entry over the same cell clears the helper mark.
+  postJson(f, "/api/digit", R"({"row":1,"col":1,"digit":1})");
+  Result stTyped = test_client::get(f.port(), "/api/state");
+  const Value* sTyped = stateOf(parseBody(stTyped, "state typed"));
+  CHECK(sTyped != nullptr);
+  if (sTyped != nullptr) {
+    const Value& cell = sTyped->find("cells")->asArray()[1 * 3 + 1];
+    CHECK_EQ(cellDigit(*sTyped, 1, 1), 1);
+    CHECK_EQ(cell.find("helper")->asInt(), 0);
+  }
+  // Undo the re-entry, then the fill: the cell empties again.
+  postJson(f, "/api/undo", "");
   postJson(f, "/api/undo", "");
   Result st = test_client::get(f.port(), "/api/state");
   Value vAfter = parseBody(st, "state after undo");
