@@ -26,7 +26,7 @@ const Grid = (() => {
       const el = e.target.closest(".cell.white");
       if (!el || !onSelect) return;
       const idx = Number(el.dataset.idx);
-      onSelect(idx % currentCols, Math.floor(idx / currentCols));
+      onSelect(Math.floor(idx / currentCols), idx % currentCols);
     });
     window.addEventListener("resize", () => fit(lastGame));
   }
