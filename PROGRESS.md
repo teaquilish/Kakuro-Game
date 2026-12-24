@@ -192,7 +192,7 @@ item is genuinely good. Items 3-6 expect 3-6 rounds.
   hardest technique needed and its frequency, not step count; every
   bundled and generated puzzle must be solvable by the logic engine
   start to finish. Replace all 15 bundled puzzles; extend test_bundled.
-- [ ] 5. Redesign the page: calm/crisp/a little playful; the given color
+- [x] 5. Redesign the page: calm/crisp/a little playful; the given color
   table as CSS variables (contrast >= 4.5); board is the star (invisible
   clue-less black cells, faint diagonal, rounded cells with gaps, big
   digits, 3x3 notes, faded finished-run clues); desktop layout (quiet
@@ -215,7 +215,7 @@ item is genuinely good. Items 3-6 expect 3-6 rounds.
   error message, solution-count report (none / one / multiple), a short
   format example.
 
-Current item: 5 (round 1). Next: 5 step 2.
+Current item: 5 (round 2 complete). Next: item 6 (Lazy mode + Try mode).
 
 ## Item 1 result: server thread reaping
 - Measurement before the fix: 2000 sequential requests grew VmSize from
@@ -464,13 +464,67 @@ Current item: 5 (round 1). Next: 5 step 2.
 - These ten are the round-2 worklist; the redesign rebuilds layout and
   style from the REVIEW.md rules instead of polishing this page.
 
+## Item 5 round 2: the redesign (rebuilt page, three screenshot rounds)
+- The page was rebuilt from REVIEW.md, not polished: new `index.html`
+  (quiet top bar, board centre, right rail combos/pad/tools/Hint+Check/
+  More, one New puzzle `<dialog>`, win card), new `style.css` (the
+  review's colour table as CSS variables for both themes, contrast
+  checked by hand: worst text pair ~5.1:1), `grid.js` (invisible
+  clue-less cells, thin faint diagonal top-left→bottom-right, rounded
+  gapped cells, 55% digits, 3x3 notes, done-run green, pop/pulse
+  animations), `ui.js` (fixed message area, panel, dialogs, win card),
+  `app.js` (single cycling Hint, More menu, New puzzle window wiring,
+  phone orders). Core gained helper-filled-digit tracking (commit
+  bcee04b) so the page can tint hint/solve/step fills.
+- Screenshot matrix (2 themes x 3 viewports x 4 states) taken with
+  `?theme=…&reduce=1`; headless animations do not run, hence `reduce`
+  (same effect as prefers-reduced-motion). Three rounds of
+  measure→fix→re-shoot. What the rounds caught, in order:
+  1. `display: flex/grid` rules beat the `hidden` attribute — the More
+     menu was always open. Fixed with a global `[hidden] { display:
+     none !important; }`.
+  2. The diagonal ran bottom-left→top-right, so the across number sat
+     on its line. Flipped to top-left→bottom-right; numbers now sit
+     clear in their triangles (verified with a DOM geometry probe).
+  3. `.cell.white.hl` (3 classes) beat `.cell.flag` (2): a mistake
+     inside the highlighted run lost its red. Raised flag to
+     `.cell.white.flag` and added a firm ring for selected+mistake.
+  4. Phone rail: `flex-direction: column` + `flex-wrap` wraps into
+     columns, not rows — More fell below the fold. The phone rail is
+     now an explicit grid: Combinations+More share a row, then
+     Hint/Check, tools, and the pad last (thumb reach), all ≥44 px;
+     everything fits 390x800 without scrolling.
+  5. The "win" state kept showing no overlay: `/api/solve` sets
+     `revealed`, and `setRevealed` wipes `winTimeMs_`, so a solve can
+     never win. The screenshot setup now steps until one cell is left
+     and fills it with hint level 3 (a normal move) — a real win.
+  6. Two environment traps, not code bugs: the running server binary
+     predated the helper-flag build (stale `helper: 0` everywhere) —
+     restart the server after every core change; and headless Firefox
+     cached the page (identical screenshot bytes) — pass a cache-
+     buster or restart the server when a change does not show up.
+  7. `fit()` ignored the grid gap (latent overflow at large caps) and
+     the inline `--cell` beat the print rule — gap now counted, print
+     uses `!important`.
+- Round-2 player eye, three worst things left: (a) the combos panel
+  scrolls and can cut a reason mid-sentence on long runs (42vh now;
+  acceptable, it is a scroll area); (b) the reserved message band is
+  dead space when empty — the deliberate price of "messages never move
+  the layout"; (c) at <380 px wide the top bar truncates the puzzle
+  name (ellipsis, still readable). None would annoy enough to start
+  another round; they go into the final report as shortcomings.
+- ctest 12/12 after the round; no compiler warnings. Note: the More menu
+  lists Solve/Step/Auto notes/Restart/Print now; the review also wants
+  Import there — it joins with the import window in item 7.
+
 ## Next step
-- Item 5 step 2 (round 2): rebuild the page — CSS variables from the
-  review table, board restyle (invisible clue-less cells, faint thin
-  diagonal, rounded gapped cells, big digits, 3x3 notes, light-green
-  finished runs), desktop layout (quiet top bar, board center, right
-  rail with combos/pad/tools/Hint+Check/More), New puzzle window,
-  single-cycle Hint, fixed message area, then the screenshot matrix.
+- Item 6: Lazy mode + Try mode. Assist setting Classic/Notes/Lazy
+  remembered between games; Lazy fills only forced cells after a player
+  digit (no chains, one undo reverts all, never touches the hidden
+  solution, win message says Lazy was used); Try mode guesses look
+  different with Keep/Discard (Discard restores board+notes exactly)
+  and Check works inside it. Rules in `src/core` with tests for every
+  rule, undo and mid-play refresh.
 
 ## Hotfix after the first real user report: blank page
 - Symptom: the user's browser showed a blank (partly restored, stale) tab
@@ -552,8 +606,11 @@ Current item: 5 (round 1). Next: 5 step 2.
   polls `/api/state` every second (polling also drives the timer).
 - Page theme: saved in localStorage, else system preference; `?theme=dark|light`
   overrides for one load (used to screenshot the dark theme).
-- Numpad shows under 900px width or on coarse pointers; grid cell size is
-  computed in JS to fit the viewport.
+- Page (item 5 rebuild): the rail always carries the numpad; on phones
+  the rail becomes a grid (Combinations+More share a row, pad last for
+  thumb reach). Cell size is computed in JS (cap 88 px, gaps counted);
+  `?reduce=1` disables animations like prefers-reduced-motion (headless
+  screenshots); `?new=1` opens the New puzzle window.
 
 ## Known problems
 - Generator difficulty targeting is probabilistic: some (size, seed,

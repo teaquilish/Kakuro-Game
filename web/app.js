@@ -1,7 +1,7 @@
 "use strict";
 
 // The game page's brain: talks to the server, keeps the current state,
-// handles keyboard and on-screen input, wires every button. All rules,
+// handles keyboard and on-screen input, wires every control. All rules,
 // combinations and explanations are computed by the C++ server.
 
 (() => {
@@ -11,8 +11,9 @@
   let selected = null;    // {r, c} of the selected white cell
   let notesMode = false;
   let online = true;
-  let winBannerShown = false;
+  let winOverlayShown = false;
   let lastPuzzleId = null;  // restored from sessionStorage at startup
+  let hintLevel = 1;        // one Hint button cycles 1 -> 2 -> 3 -> 1
 
   // --- server communication ---------------------------------------------------
 
@@ -68,48 +69,26 @@
     return game.cells[r * game.cols + c];
   }
 
-  // Keep the dropdown on the puzzle that is actually loaded, so a page
-  // reload mid-game does not show a different name than the board.
-  // Puzzles that are not in the bundled list (generated, saved) get a
-  // placeholder option instead of silently falling back to the first.
-  function syncPuzzleMenu(id) {
-    const select = $("puzzle-select");
-    if (!id || select.options.length === 0) return;
-    for (const opt of select.options) {
-      if (opt.value === id) {
-        select.value = id;
-        return;
-      }
-    }
-    let opt = select.querySelector("option[data-current]");
-    if (!opt) {
-      opt = document.createElement("option");
-      opt.setAttribute("data-current", "");
-      select.insertBefore(opt, select.firstChild);
-    }
-    opt.value = id;
-    opt.textContent = "current puzzle";
-    select.value = id;
-  }
-
   function applyState(s) {
     game = s;
     if (!game) {
       selected = null;
-      winBannerShown = false;
+      winOverlayShown = false;
       return;
     }
     if (game.puzzle.id !== lastPuzzleId) {
-      // A different puzzle: forget selection and win banner of the old one.
+      // A different puzzle: forget selection, win card and hint cycle.
       lastPuzzleId = game.puzzle.id;
       try {
         sessionStorage.setItem("kakuro-pid", lastPuzzleId);
         sessionStorage.removeItem("kakuro-sel");
       } catch (e) { /* private mode */ }
       selected = null;
-      winBannerShown = false;
+      winOverlayShown = false;
+      hintLevel = 1;
+      updateHintTitle();
       UI.hideWin();
-      syncPuzzleMenu(lastPuzzleId);
+      markCurrentPuzzle(lastPuzzleId);
     }
     // Keep the selection on a white cell.
     if (selected) {
@@ -117,12 +96,12 @@
       if (!c || c.kind !== "white") selected = null;
     }
     if (!selected && !restoreSelection()) selectFirstWhite();
-    // Win banner bookkeeping.
-    if (game.won && !winBannerShown) {
-      winBannerShown = true;
+    // Win moment bookkeeping.
+    if (game.won && !winOverlayShown) {
+      winOverlayShown = true;
       UI.showWin(game);
-    } else if (!game.won && winBannerShown) {
-      winBannerShown = false;
+    } else if (!game.won && winOverlayShown) {
+      winOverlayShown = false;
       UI.hideWin();
     }
   }
@@ -163,6 +142,7 @@
     UI.updatePanel(game, selected);
     UI.updateTimer(game);
     UI.updateButtons(game, notesMode, selected);
+    UI.setPuzzleTitle(game);
   }
 
   // --- actions -------------------------------------------------------------------
@@ -182,6 +162,11 @@
         ? await act("/api/notes", { row: r, col: c, digit: d })
         : await act("/api/digit", { row: r, col: c, digit: d });
     if (data && !data.ok) UI.setStatus(data.error || "That did not work.");
+    if (data && data.ok && !notesMode) {
+      // A fresh position: the hint cycle starts over.
+      hintLevel = 1;
+      updateHintTitle();
+    }
   }
 
   async function clearCell() {
@@ -222,20 +207,36 @@
     if (data && data.ok) {
       UI.clearLog();
       UI.setCheckFollowups(false, false);
+      hintLevel = 1;
+      updateHintTitle();
       UI.setStatus("Puzzle restarted.");
     }
   }
 
+  // Hint is one button: where to look, then why, then the digit itself.
+  const HINT_TITLES = [
+    "Hint (H): show where to look",
+    "Hint (H): explain why",
+    "Hint (H): fill the digit",
+  ];
+
+  function updateHintTitle() {
+    $("btn-hint").title = HINT_TITLES[hintLevel - 1];
+  }
+
   async function doHint() {
     if (!game) return;
-    const level = Number($("hint-level").value);
-    const data = await act("/api/hint", { level });
+    const data = await act("/api/hint", { level: hintLevel });
     if (!data) return;
     UI.log(data.message || data.error || "No hint.", data.ok ? "hint" : "error");
     if (data.ok && data.fillCell >= 0) {
       // Move the selection to the filled cell so the player sees it.
       selectCell(Math.floor(data.fillCell / game.cols), data.fillCell % game.cols);
+      hintLevel = 1;  // the position changed; the cycle starts over
+    } else {
+      hintLevel = hintLevel % 3 + 1;
     }
+    updateHintTitle();
   }
 
   async function doCheck(level) {
@@ -253,6 +254,7 @@
 
   async function doSolve() {
     if (!game) return;
+    closeMoreMenu();
     const ok = await UI.confirmDialog(
         "Fill the grid with the solution? This does not count as a win, " +
         "and one Undo brings your digits back.");
@@ -270,6 +272,7 @@
 
   async function doStep() {
     if (!game) return;
+    closeMoreMenu();
     const data = await act("/api/solve", { mode: "step" });
     if (!data) return;
     if (data.ok) {
@@ -282,6 +285,7 @@
 
   async function doAutoNotes(overwrite) {
     if (!game) return;
+    closeMoreMenu();
     const data = await act("/api/notes/auto", { overwrite });
     if (!data) return;
     if (!data.ok) {
@@ -304,32 +308,51 @@
     const data = await act("/api/load", { id });
     if (!data) return;
     if (data.ok) {
-      UI.log("Loaded puzzle " + id + ".", "info");
+      UI.log("Loaded " + id.split("/").pop().replace(/\.kakuro$/, "") + ".",
+             "info");
       UI.setCheckFollowups(false, false);
     } else {
       UI.setStatus(data.error || "Could not load that puzzle.");
     }
   }
 
-  async function newRandom(difficulty) {
-    const data = await act("/api/new", { difficulty });
-    if (!data) return;
-    if (data.ok) {
-      UI.log("Started a random " + difficulty + " puzzle.", "info");
-      UI.setCheckFollowups(false, false);
-    } else {
-      UI.setStatus(data.error || "Could not start a new puzzle.");
+  // --- the new-puzzle window -----------------------------------------------------
+
+  // Size options per difficulty: the generator only delivers a target
+  // difficulty up to a measured grid size (the server embeds the
+  // maxima; PROGRESS.md item 4). Offer no size that cannot work.
+  let feasibleMax = { easy: 6, medium: 7, hard: 9 };
+
+  function refreshSizeOptions() {
+    const sel = $("gen-size");
+    const max = feasibleMax[$("new-difficulty").value] || 16;
+    const current = Number(sel.value);
+    sel.textContent = "";
+    for (let n = 4; n <= max; ++n) {
+      const opt = document.createElement("option");
+      opt.value = String(n);
+      opt.textContent = n + "×" + n;
+      sel.appendChild(opt);
+    }
+    sel.value = String(Math.min(Math.max(current, 4), max));
+  }
+
+  // Mark the bundled list entry of the puzzle being played.
+  function markCurrentPuzzle(id) {
+    for (const b of document.querySelectorAll("#puzzle-list button")) {
+      if (b.dataset.puzzleId === id) b.setAttribute("aria-current", "true");
+      else b.removeAttribute("aria-current");
     }
   }
 
-  // --- generation -----------------------------------------------------------
+  // --- generation (progress lives inside the window) ------------------------------
 
   let genJobId = null;   // id of the job we follow, null when none
   let genTimer = 0;
 
   function genText(job) {
-    return "Generating a " + job.difficulty + " " + job.size + "\u00d7" +
-        job.size + " puzzle\u2026 seeds tried: " + job.seedsTried +
+    return "Generating a " + job.difficulty + " " + job.size + "×" +
+        job.size + " puzzle… seeds tried: " + job.seedsTried +
         ", attempts: " + job.attempts;
   }
 
@@ -337,7 +360,7 @@
     genJobId = null;
     window.clearInterval(genTimer);
     genTimer = 0;
-    UI.hideGenBar();
+    UI.hideGenProgress();
   }
 
   async function pollGenerate() {
@@ -355,9 +378,10 @@
     UI.setGenText(genText(job));
     if (job.phase === "done") {
       stopGenerate();
-      UI.log("Generated a new " + job.difficulty + " " + job.size + "\u00d7" +
+      UI.log("Generated a new " + job.difficulty + " " + job.size + "×" +
              job.size + " puzzle.", "info");
       UI.setCheckFollowups(false, false);
+      UI.closeNewPuzzle();
       await refresh();  // the new puzzle is the current game now
     } else if (job.phase === "failed") {
       stopGenerate();
@@ -367,27 +391,6 @@
       UI.setStatus("Generation cancelled.");
     }
   }
-
-  // Size options per difficulty: the generator only delivers a target
-  // difficulty up to a measured grid size (the server embeds the
-  // maxima; PROGRESS.md item 4). Offer no size that cannot work.
-  let feasibleMax = { easy: 6, medium: 7, hard: 9 };
-
-  function refreshSizeOptions() {
-    const sel = $("gen-size");
-    const max = feasibleMax[$("new-difficulty").value] || 16;
-    const current = Number(sel.value);
-    sel.textContent = "";
-    for (let n = 4; n <= max; ++n) {
-      const opt = document.createElement("option");
-      opt.value = String(n);
-      opt.textContent = n + "\u00d7" + n;
-      sel.appendChild(opt);
-    }
-    sel.value = String(Math.min(Math.max(current, 4), max));
-  }
-
-  $("new-difficulty").addEventListener("change", refreshSizeOptions);
 
   async function startGenerate() {
     if (genJobId !== null) {  // already following a job: just refresh it
@@ -414,7 +417,7 @@
     // !data.ok with a jobId: a job is already running (maybe from another
     // tab) — follow it instead of failing.
     genJobId = data.jobId;
-    UI.showGenBar("Starting generation\u2026");
+    UI.showGenProgress("Starting generation…");
     window.clearInterval(genTimer);
     genTimer = window.setInterval(pollGenerate, 700);
     await pollGenerate();
@@ -430,14 +433,12 @@
     }
   }
 
-  async function loadPuzzleMenu() {
+  async function loadPuzzleList() {
     try {
       const { data } = await getJSON("/api/puzzles");
       setOnline(true);
-      UI.fillPuzzleMenu(data.puzzles || []);
-      // Rebuilding the menu drops the selection; put it back on the
-      // loaded puzzle.
-      if (game && game.puzzle) syncPuzzleMenu(game.puzzle.id);
+      UI.fillPuzzleList(data.puzzles || []);
+      if (lastPuzzleId) markCurrentPuzzle(lastPuzzleId);
     } catch (e) {
       setOnline(false);
     }
@@ -488,7 +489,11 @@
          ["SELECT", "INPUT", "TEXTAREA"].includes(target.tagName))) {
       return;  // let form controls keep their keys
     }
-    if (e.key === "Escape") { UI.hideWin(); return; }
+    if (e.key === "Escape") {
+      UI.hideWin();
+      closeMoreMenu();
+      return;
+    }
     if (e.key >= "1" && e.key <= "9") { e.preventDefault(); enterDigit(Number(e.key)); return; }
     switch (e.key) {
       case "ArrowUp": e.preventDefault(); moveSelection(-1, 0); break;
@@ -500,6 +505,28 @@
       case "n": case "N": e.preventDefault(); toggleNotes(); break;
       case "h": case "H": e.preventDefault(); doHint(); break;
       default: break;
+    }
+  });
+
+  // --- the More menu ------------------------------------------------------------------
+
+  function closeMoreMenu() {
+    $("more-menu").hidden = true;
+    $("btn-more").setAttribute("aria-expanded", "false");
+  }
+
+  function toggleMoreMenu() {
+    const menu = $("more-menu");
+    const show = menu.hidden;
+    menu.hidden = !show;
+    $("btn-more").setAttribute("aria-expanded", show ? "true" : "false");
+  }
+
+  // Clicking anywhere outside the menu closes it.
+  document.addEventListener("click", (e) => {
+    if (!$("more-menu").hidden &&
+        !e.target.closest("#more-wrap")) {
+      closeMoreMenu();
     }
   });
 
@@ -515,37 +542,51 @@
 
   Grid.init(selectCell);
   UI.initTheme();
+  refreshSizeOptions();
+  updateHintTitle();
 
   wire("btn-theme", UI.toggleTheme);
-  wire("btn-play", () => {
-    const id = $("puzzle-select").value;
-    if (!id) { UI.setStatus("Choose a puzzle first."); return; }
-    loadPuzzle(id);
-  });
-  wire("btn-new", () => newRandom($("new-difficulty").value));
+  wire("btn-new-puzzle", UI.openNewPuzzle);
   wire("btn-generate", startGenerate);
   wire("btn-gen-cancel", cancelGenerate);
   wire("btn-hint", doHint);
   wire("btn-check", () => doCheck(1));
   wire("btn-check-area", () => doCheck(2));
   wire("btn-check-cells", () => doCheck(3));
+  wire("btn-more", toggleMoreMenu);
   wire("btn-solve", doSolve);
   wire("btn-step", doStep);
   wire("btn-auto-notes", () => doAutoNotes(false));
-  wire("btn-undo", doUndo);
-  wire("btn-redo", doRedo);
   wire("btn-restart", doRestart);
   wire("btn-print", () => window.print());
-  wire("pad-clear", clearCell);
-  wire("pad-notes", toggleNotes);
+  wire("btn-notes", toggleNotes);
+  wire("btn-erase", clearCell);
   for (const b of document.querySelectorAll(".pad-digit")) {
     b.addEventListener("click", () => enterDigit(Number(b.dataset.digit)));
   }
-  $("win-banner").addEventListener("click", UI.hideWin);
+  // Bundled puzzles: one click loads and closes the window.
+  $("puzzle-list").addEventListener("click", (e) => {
+    const b = e.target.closest("button[data-puzzle-id]");
+    if (!b) return;
+    UI.closeNewPuzzle();
+    loadPuzzle(b.dataset.puzzleId);
+  });
+  // Combinations above the pad (phone): the toggle shows them.
+  wire("btn-combos-toggle", () => {
+    const info = $("runs-info");
+    const show = info.classList.toggle("open");
+    $("btn-combos-toggle").setAttribute("aria-expanded", show ? "true" : "false");
+  });
+  $("new-difficulty").addEventListener("change", refreshSizeOptions);
+  $("win-overlay").addEventListener("click", (e) => {
+    if (e.target.id === "win-overlay" || e.target.id === "btn-win-close") {
+      UI.hideWin();
+    }
+  });
 
-  // The server embeds the current state and puzzle list into the page
-  // (see index.html), so the first paint already shows everything;
-  // polling keeps it fresh afterwards.
+  // The server embeds the current state, the puzzle list, the feasible
+  // sizes and a running job into the page (see index.html), so the first
+  // paint already shows everything; polling keeps it fresh afterwards.
   let initial = null;
   try {
     const el = $("initial-state");
@@ -554,7 +595,7 @@
     initial = null;
   }
   if (initial) {
-    if (Array.isArray(initial.puzzles)) UI.fillPuzzleMenu(initial.puzzles);
+    if (Array.isArray(initial.puzzles)) UI.fillPuzzleList(initial.puzzles);
     if (initial.feasibleMax) {
       for (const d of ["easy", "medium", "hard"]) {
         if (typeof initial.feasibleMax[d] === "number") {
@@ -565,16 +606,27 @@
     }
     if (initial.state) applyState(initial.state);
     // A job may still run on the server after a page reload; the server
-    // embeds it, so the progress bar shows on the first paint.
+    // embeds it, so the progress shows on the first paint.
     if (initial.gen && initial.gen.phase === "running") {
       genJobId = initial.gen.jobId;
-      UI.showGenBar(genText(initial.gen));
+      UI.showGenProgress(genText(initial.gen));
       genTimer = window.setInterval(pollGenerate, 700);
     }
   }
+  if (lastPuzzleId) markCurrentPuzzle(lastPuzzleId);
   render();
 
-  loadPuzzleMenu();
+  // ?new=1 opens the new-puzzle window on load (handy for screenshots
+  // and for links that want to offer a fresh game). ?reduce=1 skips
+  // animations, the same way prefers-reduced-motion does — used when
+  // inspecting screenshots headlessly, where animations do not run.
+  try {
+    const q = new URLSearchParams(location.search);
+    if (q.has("new")) UI.openNewPuzzle();
+    if (q.has("reduce")) document.documentElement.dataset.reduce = "1";
+  } catch (e) { /* ignore */ }
+
+  loadPuzzleList();
   refresh();
   window.setInterval(refresh, 1000);
 })();

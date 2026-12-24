@@ -1,11 +1,11 @@
 "use strict";
 
-// Panel, message log, timer, dialogs, theme and menu. The page never
+// Panel, message area, timer, dialogs, theme and menus. The page never
 // computes game rules; everything shown here comes from the server state.
 
 const UI = (() => {
   const $ = (id) => document.getElementById(id);
-  const MAX_LOG = 60;
+  const MAX_MSGS = 3;  // the fixed area shows the latest few messages
 
   // --- theme ----------------------------------------------------------------
 
@@ -55,29 +55,57 @@ const UI = (() => {
     $("timer").textContent = game ? fmtTime(game.timerMs) : "0:00";
   }
 
-  // --- message log and status ---------------------------------------------------
+  // --- the fixed message area ----------------------------------------------------
 
-  function log(text, kind) {
-    const box = $("log");
+  function pushMessage(text, kind) {
+    const box = $("message-area");
     const div = document.createElement("div");
-    div.className = "log-item " + (kind || "info");
+    div.className = "msg " + (kind || "info");
     div.textContent = text;
     box.prepend(div);
-    while (box.childElementCount > MAX_LOG) box.lastElementChild.remove();
+    while (box.childElementCount > MAX_MSGS) box.lastElementChild.remove();
+    return div;
+  }
+
+  function log(text, kind) {
+    pushMessage(text, kind);
   }
 
   function clearLog() {
-    $("log").textContent = "";
+    $("message-area").textContent = "";
   }
 
   let statusTimer = 0;
+  let statusEl = null;
   function setStatus(text) {
-    const el = $("status");
-    el.textContent = text || "";
     window.clearTimeout(statusTimer);
-    if (text) {
-      statusTimer = window.setTimeout(() => { el.textContent = ""; }, 6000);
+    if (statusEl) { statusEl.remove(); statusEl = null; }
+    if (!text) return;
+    statusEl = pushMessage(text, "info");
+    statusTimer = window.setTimeout(() => {
+      if (statusEl) { statusEl.remove(); statusEl = null; }
+    }, 6000);
+  }
+
+  // --- what you are playing (top bar) -----------------------------------------------
+
+  function setPuzzleTitle(game) {
+    const name = $("puzzle-name");
+    const diff = $("puzzle-difficulty");
+    if (!game || !game.puzzle) {
+      name.textContent = "Kakuro";
+      diff.textContent = "";
+      return;
     }
+    const id = game.puzzle.id || "";
+    if (id.indexOf("generated/") === 0) {
+      name.textContent = "New puzzle";
+    } else if (id === "saved") {
+      name.textContent = "Your game";
+    } else {
+      name.textContent = id.split("/").pop().replace(/\.kakuro$/, "");
+    }
+    diff.textContent = game.puzzle.difficulty || "";
   }
 
   // --- offline banner -------------------------------------------------------------
@@ -86,25 +114,24 @@ const UI = (() => {
     $("offline-banner").hidden = !off;
   }
 
-  // --- generation bar ---------------------------------------------------------------
+  // --- generation progress (lives inside the new-puzzle window) ---------------------
 
-  function showGenBar(text) {
+  function showGenProgress(text) {
     $("gen-text").textContent = text || "";
-    $("gen-bar").hidden = false;
+    $("gen-progress").hidden = false;
   }
 
   function setGenText(text) {
     $("gen-text").textContent = text || "";
   }
 
-  function hideGenBar() {
-    $("gen-bar").hidden = true;
+  function hideGenProgress() {
+    $("gen-progress").hidden = true;
   }
 
-  // --- win banner -----------------------------------------------------------------
+  // --- win moment -------------------------------------------------------------------
 
   function showWin(game) {
-    const banner = $("win-banner");
     let score = "";
     const hints = game.hintsUsed || 0;
     const mistakes = game.mistakes || 0;
@@ -112,14 +139,22 @@ const UI = (() => {
     if (mistakes > 0) {
       score += " · " + mistakes + (mistakes === 1 ? " mistake" : " mistakes");
     }
-    banner.textContent = "Solved! Your time: " + fmtTime(game.winTimeMs) +
-        score + "  (close with Esc)";
-    banner.hidden = false;
-    log("Puzzle solved in " + fmtTime(game.winTimeMs) + "." + score, "win");
+    $("win-time").textContent =
+        "Your time: " + fmtTime(game.winTimeMs) + score;
+    const overlay = $("win-overlay");
+    overlay.hidden = false;
+    // The card animates in (CSS disables it for reduced motion).
+    const card = $("win-card");
+    card.style.animation = "none";
+    void card.offsetWidth;
+    card.style.animation = "";
+    pushMessage("Puzzle solved in " + fmtTime(game.winTimeMs) + "." + score,
+                "win");
+    $("btn-win-close").focus();
   }
 
   function hideWin() {
-    $("win-banner").hidden = true;
+    $("win-overlay").hidden = true;
   }
 
   // --- runs panel ------------------------------------------------------------------
@@ -190,12 +225,11 @@ const UI = (() => {
     }
   }
 
-  // --- buttons and notes mode --------------------------------------------------------
+  // --- button states ------------------------------------------------------------------
 
   function updateButtons(game, notesMode, selected) {
     const has = game !== null;
     $("btn-hint").disabled = !has;
-    $("hint-level").disabled = !has;
     $("btn-check").disabled = !has;
     $("btn-solve").disabled = !has;
     $("btn-step").disabled = !has;
@@ -203,28 +237,41 @@ const UI = (() => {
     $("btn-restart").disabled = !has;
     $("btn-undo").disabled = !has || !game.canUndo;
     $("btn-redo").disabled = !has || !game.canRedo;
-    $("pad-clear").disabled = !has || !selected;
-    $("pad-notes").disabled = !has || !selected;
+    $("btn-notes").disabled = !has || !selected;
+    $("btn-erase").disabled = !has || !selected;
     for (const b of document.querySelectorAll(".pad-digit")) b.disabled = !has || !selected;
-    $("pad-notes").setAttribute("aria-pressed", notesMode ? "true" : "false");
-    $("pad-notes").classList.toggle("active", notesMode);
+    // Active modes are clearly visible.
+    $("btn-notes").setAttribute("aria-pressed", notesMode ? "true" : "false");
+    $("btn-notes").classList.toggle("active", notesMode);
   }
 
   function setCheckFollowups(showArea, showCells) {
+    $("check-followups").hidden = !(showArea || showCells);
     $("btn-check-area").hidden = !showArea;
     $("btn-check-cells").hidden = !showCells;
   }
 
-  // --- puzzle menu -------------------------------------------------------------------
+  // --- the new-puzzle window -------------------------------------------------------------
 
-  function fillPuzzleMenu(puzzles) {
-    const select = $("puzzle-select");
-    select.textContent = "";
+  function openNewPuzzle() {
+    const dlg = $("new-puzzle-dialog");
+    if (!dlg.open) dlg.showModal();
+  }
+
+  function closeNewPuzzle() {
+    const dlg = $("new-puzzle-dialog");
+    if (dlg.open) dlg.close();
+  }
+
+  // The bundled puzzles as a list, grouped by difficulty.
+  function fillPuzzleList(puzzles) {
+    const box = $("puzzle-list");
+    box.textContent = "";
     if (puzzles.length === 0) {
-      const opt = document.createElement("option");
-      opt.value = "";
-      opt.textContent = "no puzzles bundled";
-      select.appendChild(opt);
+      const p = document.createElement("p");
+      p.className = "hint-text quiet";
+      p.textContent = "No puzzles bundled.";
+      box.appendChild(p);
       return;
     }
     const groups = new Map();
@@ -235,16 +282,22 @@ const UI = (() => {
     for (const difficulty of ["easy", "medium", "hard"]) {
       const list = groups.get(difficulty);
       if (!list) continue;
-      const og = document.createElement("optgroup");
-      og.label = difficulty;
+      const g = document.createElement("div");
+      g.className = "pl-group";
+      const h = document.createElement("h4");
+      h.textContent = difficulty;
+      g.appendChild(h);
+      const items = document.createElement("div");
+      items.className = "pl-items";
       for (const p of list) {
-        const opt = document.createElement("option");
-        opt.value = p.id;
-        // Show just the file name, the group already says the difficulty.
-        opt.textContent = p.id.split("/").pop().replace(/\.kakuro$/, "");
-        og.appendChild(opt);
+        const b = document.createElement("button");
+        b.type = "button";
+        b.textContent = p.id.split("/").pop().replace(/\.kakuro$/, "");
+        b.dataset.puzzleId = p.id;
+        items.appendChild(b);
       }
-      select.appendChild(og);
+      g.appendChild(items);
+      box.appendChild(g);
     }
   }
 
@@ -263,8 +316,8 @@ const UI = (() => {
 
   return {
     initTheme, toggleTheme, fmtTime, updateTimer, log, clearLog, setStatus,
-    setOffline, showGenBar, setGenText, hideGenBar, showWin, hideWin,
-    updatePanel, updateButtons, setCheckFollowups, fillPuzzleMenu,
-    confirmDialog,
+    setOffline, showGenProgress, setGenText, hideGenProgress, showWin,
+    hideWin, updatePanel, updateButtons, setCheckFollowups, fillPuzzleList,
+    setPuzzleTitle, openNewPuzzle, closeNewPuzzle, confirmDialog,
   };
 })();

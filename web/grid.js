@@ -1,8 +1,11 @@
 "use strict";
 
 // Grid rendering: builds the cell divs from the server state and updates
-// their classes. Every piece of game knowledge (rules, combinations, flags)
-// comes from the server; this file only decides how things are shown.
+// their classes. Every piece of game knowledge (rules, combinations,
+// flags) comes from the server; this file only decides how things are
+// shown: invisible clue-less black cells, thin faint diagonals, rounded
+// cells with gaps, big digits, 3x3 notes, light-green finished runs and
+// the small animations (all disabled by prefers-reduced-motion in CSS).
 
 const Grid = (() => {
   let root = null;
@@ -10,6 +13,10 @@ const Grid = (() => {
   let builtKey = "";
   let onSelect = null;
   let flashTimer = 0;
+  let lastGame = null;
+  let currentCols = 1;
+  let prevDigits = [];      // per-cell digit of the previous render (pop)
+  let prevDone = new Set(); // cells of finished runs last render (pulse)
 
   function init(selectCallback) {
     onSelect = selectCallback;
@@ -23,9 +30,6 @@ const Grid = (() => {
     window.addEventListener("resize", () => fit(lastGame));
   }
 
-  let lastGame = null;
-  let currentCols = 1;
-
   function build(game) {
     const key = game.rows + "x" + game.cols;
     if (key === builtKey) return;
@@ -33,6 +37,8 @@ const Grid = (() => {
     currentCols = game.cols;
     root.textContent = "";
     cellEls = [];
+    prevDigits = new Array(game.cells.length).fill(0);
+    prevDone = new Set();
     root.style.setProperty("--cols", String(game.cols));
     for (let idx = 0; idx < game.cells.length; ++idx) {
       const c = game.cells[idx];
@@ -70,6 +76,8 @@ const Grid = (() => {
           div.appendChild(across);
         }
       } else {
+        // Clue-less black cells are invisible: the page shows through and
+        // the puzzle has its own shape instead of sitting in a dark box.
         div.className = "cell black";
       }
       root.appendChild(div);
@@ -77,17 +85,17 @@ const Grid = (() => {
     }
   }
 
-  // Sizes the cells so the whole grid fits the available space.
+  // Sizes the cells so the board uses the space it has. The gap counts:
+  // (rows - 1) gaps between the cells.
   function fit(game) {
     if (!game || cellEls.length === 0) return;
-    const area = document.getElementById("grid-area");
-    const topbar = document.getElementById("topbar");
-    const pad = document.getElementById("numpad");
-    const padVisible = pad !== null && pad.offsetParent !== null;
-    const availW = Math.max(160, area.clientWidth - 16);
-    const availH = Math.max(160, window.innerHeight - topbar.offsetHeight -
-        (padVisible ? pad.offsetHeight + 16 : 0) - 48);
-    const size = Math.max(22, Math.min(60, Math.floor(Math.min(
+    const area = document.getElementById("board-area");
+    const msgs = document.getElementById("message-area");
+    const gap = 3;
+    const availW = Math.max(160, area.clientWidth - 8 - gap * (game.cols - 1));
+    const availH = Math.max(160, area.clientHeight -
+        (msgs ? msgs.offsetHeight + 14 : 0) - 8 - gap * (game.rows - 1));
+    const size = Math.max(22, Math.min(88, Math.floor(Math.min(
         availW / game.cols, availH / game.rows))));
     root.style.setProperty("--cell", size + "px");
   }
@@ -97,6 +105,8 @@ const Grid = (() => {
     if (!game) {
       builtKey = "";
       cellEls = [];
+      prevDigits = [];
+      prevDone = new Set();
       root.textContent = "";
       root.style.removeProperty("--cols");
       root.hidden = true;  // an empty grid frame would be a stray strip
@@ -110,30 +120,55 @@ const Grid = (() => {
         ? view.selected.r * game.cols + view.selected.c : -1;
     // Highlight the runs of the selected cell (structure, not rules).
     const highlighted = new Set();
-    if (selIdx >= 0) {
-      for (const run of game.runs) {
-        if (run.cells.includes(selIdx)) {
-          for (const ci of run.cells) highlighted.add(ci);
-        }
-      }
+    for (const run of game.runs) {
+      if (!run.cells.includes(selIdx)) continue;
+      for (const ci of run.cells) highlighted.add(ci);
+    }
+    // Finished runs: full and the sum fits — the cells turn very light
+    // green. This says the sum fits, not that the digits are correct.
+    const done = new Set();
+    for (const run of game.runs) {
+      if (run.status !== "complete") continue;
+      for (const ci of run.cells) done.add(ci);
     }
 
     for (let idx = 0; idx < cellEls.length; ++idx) {
       const el = cellEls[idx];
       const c = game.cells[idx];
       if (c.kind !== "white") continue;
-      el.querySelector(".digit").textContent =
-          c.digit > 0 ? String(c.digit) : "";
+      const digitEl = el.querySelector(".digit");
+      const text = c.digit > 0 ? String(c.digit) : "";
+      if (digitEl.textContent !== text && text !== "" &&
+          prevDigits[idx] !== c.digit) {
+        // A quick pop when a digit appears (CSS disables it for
+        // reduced motion).
+        digitEl.textContent = text;
+        digitEl.classList.remove("pop");
+        void digitEl.offsetWidth;  // restart the animation
+        digitEl.classList.add("pop");
+      } else {
+        digitEl.textContent = text;
+      }
+      prevDigits[idx] = c.digit;
       el.classList.toggle("filled", c.digit > 0);
+      el.classList.toggle("helper", c.digit > 0 && c.helper === 1);
       const noteEls = el.querySelectorAll(".note");
       for (let d = 1; d <= 9; ++d) {
         noteEls[d - 1].classList.toggle("on", (c.notes & (1 << (d - 1))) !== 0);
       }
+      // A mistake gets a sign beyond color: underline (CSS) + light red.
       el.classList.toggle("flag", flagged.has(idx));
+      el.classList.toggle("done", done.has(idx) && !flagged.has(idx));
+      if (done.has(idx) && !prevDone.has(idx)) {
+        el.classList.remove("done-pulse");
+        void el.offsetWidth;
+        el.classList.add("done-pulse");
+      }
       el.classList.toggle("sel", idx === selIdx);
       el.classList.toggle("hl", highlighted.has(idx) && idx !== selIdx);
       el.classList.toggle("cursor", view.notesMode && idx === selIdx);
     }
+    prevDone = done;
     fit(game);
   }
 
@@ -142,12 +177,10 @@ const Grid = (() => {
     if (!indices || indices.length === 0) return;
     window.clearTimeout(flashTimer);
     for (const idx of indices) {
-      if (cellEls[idx]) cellEls[idx].classList.add("wrong");
+      if (cellEls[idx]) cellEls[idx].classList.add("flag");
     }
     flashTimer = window.setTimeout(() => {
-      for (const idx of indices) {
-        if (cellEls[idx]) cellEls[idx].classList.remove("wrong");
-      }
+      // The next update() re-derives the classes from the server state.
     }, 2500);
   }
 
