@@ -630,13 +630,32 @@ main {
 #runs-info .hint-text {
   color: var(--text-quiet);
   font-size: 13px;
-  margin: 4px 0;
+  margin: 0;
 }
+
+/* One run per block: an even 8 px gap ties the heading, purpose, chips and
+   count together; a hairline separates one run from the next. */
+.run-block {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 0;
+}
+
+.run-block:first-child { padding-top: 0; }
+.run-block:last-child { padding-bottom: 0; }
+.run-block + .run-block { border-top: 1px solid var(--line); }
 
 .run-block h2 {
   font-size: 13.5px;
   font-weight: 650;
-  margin: 6px 0 4px;
+  margin: 0;
+}
+
+.run-purpose {
+  color: var(--text-quiet);
+  font-size: 13px;
+  margin: 0;
 }
 
 .run-reason {
@@ -645,15 +664,15 @@ main {
   border-radius: var(--radius-chip);
   padding: 4px 8px;
   font-size: 13px;
-  margin: 4px 0;
+  margin: 0;
 }
 
 .combos {
   list-style: none;
   display: flex;
   flex-wrap: wrap;
-  gap: 5px;
-  margin: 4px 0;
+  gap: 4px;
+  margin: 0;
   padding: 0;
 }
 
@@ -675,7 +694,7 @@ main {
 .combo-count {
   color: var(--text-quiet);
   font-size: 12.5px;
-  margin: 2px 0 6px;
+  margin: 0;
 }
 
 /* 2. Numpad: keycaps with a physical bottom edge (§6.4). */

@@ -178,10 +178,20 @@ const UI = (() => {
 
   // --- runs panel ------------------------------------------------------------------
 
+  // The count line speaks to the player, not to a machine (D0008); the
+  // cases are checked in this order.
   function comboCountText(alive, total) {
-    if (alive === 0) return "No combination fits anymore.";
-    if (total === 1) return "1 combination still fits.";
-    return alive + " of " + total + " combinations still fit.";
+    if (alive === 0) return "No group fits anymore — undo or change a digit.";
+    if (alive === 1) return "Only one group fits — that is your move.";
+    if (alive === total) return "All " + total + " groups still fit.";
+    return "Only " + alive + " groups still fit.";
+  }
+
+  // The purpose line: what the list is for, in plain words (D0008).
+  // Runs cover 2-9 cells (board validation), so the plural is always right.
+  function purposeText(run) {
+    return "These " + run.cells.length + " cells must add up to " +
+        run.sum + ". These groups still fit:";
   }
 
   function runsAt(game, idx) {
@@ -211,6 +221,10 @@ const UI = (() => {
       h.textContent = run.sum + " " + (run.horizontal ? "across" : "down") +
           " · " + run.cells.length + " cells";
       block.appendChild(h);
+      const purpose = document.createElement("p");
+      purpose.className = "run-purpose";
+      purpose.textContent = purposeText(run);
+      block.appendChild(purpose);
       if (run.reason) {
         // The rules engine's plain-language explanation of the red flag.
         const why = document.createElement("p");
