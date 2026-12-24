@@ -27,6 +27,7 @@ add_library(kakuro_core
   src/core/helpers.cpp
   src/core/analyzer.cpp
   src/core/generator.cpp
+  src/core/generator_pattern.cpp
 )
 target_include_directories(kakuro_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
 target_compile_features(kakuro_core PUBLIC cxx_std_20)

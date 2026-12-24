@@ -179,7 +179,8 @@ item is genuinely good. Items 3-6 expect 3-6 rounds.
   puzzles keep a search but stop once the board is solvable. Level 2
   points at a small area (the runs with wrong digits), not every cell.
   Tests: one wrong digit before/between/after correct ones; two wrong.
-- [ ] 3. Puzzles are mostly empty black squares. Goals: >=50% white
+- [x] 3. Puzzles are mostly empty black squares — done, see "Item 3
+  result" below. Goals: >=50% white
   cells excluding row 0 and column 0; white cells in the first and last
   playable row and column; exactly one solution; runs mostly 2..5.
   Measure the white share per generation stage first; improve the
@@ -213,7 +214,7 @@ item is genuinely good. Items 3-6 expect 3-6 rounds.
   error message, solution-count report (none / one / multiple), a short
   format example.
 
-Current item: 2.
+Current item: 3 (done). Next: 4.
 
 ## Item 1 result: server thread reaping
 - Measurement before the fix: 2000 sequential requests grew VmSize from
@@ -283,11 +284,80 @@ Current item: 2.
   3. The level-3 list names cells in scan order; for many wrong digits
      the message gets long. Acceptable: it is the "which cells" answer.
 
+## Item 3 result: the generator grows dense, unique puzzles
+- Measurement before the fix: the 15 bundled puzzles (the old
+  generator's output) had a white share of 6..56% (welcome 56%, garden
+  30%, sunrise 24%, plateau 21%, vortex 6%) and **never** a white cell in
+  the last playable row or column — the pattern loop only touched
+  r,c = 1..n-2. The old method shrank because density 0.38 gave ~31%
+  white before repair, and `repairPattern` blackened every length-1 run,
+  which created new length-1 runs (cascade). An intermediate attempt
+  (dense pattern + biased fill + repair walk) measured 0/3 success for
+  easy/medium and 60/60 "multiple solutions" — dense patterns simply do
+  not become unique by repair.
+- New method (`generator_pattern.cpp`, growth walk): start from the
+  smallest unique Kakuro (a 2x2 block) and repeatedly add a single cell,
+  a domino or a 2x2 block next to the existing white cells, keeping every
+  run at 2..5 cells and re-solving after every addition — uniqueness is
+  therefore true by construction, no repair walk. Digits prefer sums with
+  at most two combinations (the old biased-fill idea, applied per
+  addition) for easy/medium so dense puzzles stay hand-solvable; hard
+  leaves them unbiased. A directed border pass puts white cells in the
+  first and last playable row and column (a white cell on the last row
+  mirrors to row 0 under 180-degree symmetry, so full symmetry and the
+  border goal are incompatible; the walk is not symmetric anymore, see
+  the generator.h comment). Share targets: easy 50%, medium 56%, hard
+  66%, jittered per retry.
+- Stage measurements (`GrowResult.shareAfterGrow` vs `share`): the main
+  growth stops at the target (n=9: 50% grown, 56% after borders; n=7:
+  52..55% grown, 52..66% final); when growth dead-ends early the border
+  pass still extends the blob (n=10 seed 2: 33% grown, 53% final). No
+  stage shrinks the share anymore.
+- After the fix, measured over sizes 4..12 and seeds 1..5: white share
+  52..88% (easy 56..88%, medium 63..72%, hard 52..80%), all four border
+  lines white in every result, every run 2..5 cells, every puzzle unique
+  (solver-verified in the tests), generation mostly <= 300 ms (worst
+  measured: 2.6 s for a 12x12 hard seed).
+- Difficulty reachability under the >=50% goal (measured, seeds 1..5):
+  easy fits sizes 4..6 only (one logic step per white cell, easy allows
+  <= 15 steps, and 7x7 already forces >= 18) — `generatePuzzle` now
+  rejects easy above size 6 with a clear error instead of burning the
+  time limit. Medium fits 6..8 (n=5 can never exceed 15 steps; at n>=9
+  the logic engine always sticks, the technique gap item 4 fixes). Hard
+  is reachable at every size 4..12.
+- Tests: test_generator combinations re-measured with the new generator
+  (its header comment documents the policy): easy fuzz at sizes 4..6
+  seeds 1..3, medium fuzz at size 7 seeds 1/3/4, hard fuzz at size 9
+  seeds 1..3, same-seed and different-seed checks at size 6 easy seeds
+  2/3 (verified identical / differing), difficulty combos easy 5x1,
+  medium 6x1, hard 9x1. 142 checks, 0 failures; ctest 12/12.
+- Player-eye pass: ASCII before/after renders plus two in-browser
+  screenshots (generated hard 9x9 and easy 5x5 loaded through the real
+  API). The old vortex was a 4x4 island in a sea of black; the new
+  boards fill the grid with interlocking runs and read as real Kakuro.
+  The 3 worst things left:
+  1. The growth walk makes organic, sometimes diagonal staircase shapes
+     (the easy demo is a staircase); classic puzzles look more orthogonal
+     and designed. It plays and reads fine, so not a player-annoyance
+     yet, but placement scoring that prefers axis-aligned extensions is
+     the obvious next improvement.
+  2. Medium is unreachable at sizes >= 9 and easy at sizes >= 7 under
+     the >=50% goal; the UI still offers any size per difficulty, so a
+     "new medium 9x9" spins until the time limit. Item 4's technique and
+     rating rework is what unlocks the larger sizes; until then the size
+     menu should respect the reachable ranges.
+  3. Growth occasionally dead-ends below 50% (measured: 9x9 seed 3 stops
+     at 43%, 10x10 seed 1 at 48%); seed retries rescue most requests,
+     but some (size, seed) pairs fail within the limit, and 12x12 hard
+     can take seconds per seed.
+
 ## Next step
-- Item 3: measure the white share of bundled puzzles and of each
-  generation stage, find why patterns shrink, and rework the generator
-  to reach >=50% white with white in the first/last playable rows and
-  columns and mostly 2..5 runs.
+- Item 4: add stronger human techniques to the logic engine (candidate
+  elimination by run arrangement, overlapping-area sum comparisons) with
+  plain-language explanations; rate difficulty by hardest technique and
+  its frequency instead of step count; make every bundled and generated
+  puzzle solvable by the engine start to finish; replace all 15 bundled
+  puzzles and extend test_bundled.
 
 ## Hotfix after the first real user report: blank page
 - Symptom: the user's browser showed a blank (partly restored, stale) tab

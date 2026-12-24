@@ -1,13 +1,14 @@
 #pragma once
 // The puzzle generator, written from scratch for this project:
-//  1. build a random 180-degree-symmetric black/white pattern in which
-//     every run has 2..9 cells and all white cells are connected;
-//  2. fill it with random digits (no digit twice in a run) by randomized
-//     backtracking and compute the clues from the fill;
-//  3. keep the puzzle only if the solver says the solution is unique; on
-//     several solutions, change cells where the solutions differ and retry;
-//  4. rate difficulty with the logic engine and retry until the requested
-//     difficulty is reached.
+//  1. grow a unique puzzle out of the smallest unique Kakuro (a 2x2
+//     block): repeatedly add a single cell, a domino or a 2x2 block next
+//     to the existing white cells and re-solve after every addition, so
+//     the solution stays unique by construction;
+//  2. keep every run at 2..5 cells, the white share of the inner cells
+//     (row 0 / column 0 excluded) at >= 50%, and finish with white cells
+//     in the first and last playable row and column;
+//  3. rate difficulty with the logic engine and grow again until the
+//     requested difficulty is reached.
 // A seed makes results reproducible; a time limit and an optional cancel
 // flag make generation never hang and always stoppable.
 

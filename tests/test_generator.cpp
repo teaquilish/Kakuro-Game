@@ -4,7 +4,11 @@
 //
 // The (size, seed, target) combinations asserted to succeed were measured
 // with the current generator; results are deterministic per combination,
-// so these are stable assertions, not lucky guesses.
+// so these are stable assertions, not lucky guesses. Re-measured after
+// the item-3 growth rework (see PROGRESS.md): with >= 50% white cells an
+// easy puzzle fits sizes 4..6 (the logic engine forces one step per white
+// cell and easy allows at most 15), medium fits sizes 6..8 and hard is
+// reachable at every size.
 #include <atomic>
 #include <string>
 
@@ -94,9 +98,9 @@ void testOutOfRangeSizeIsRejected() {
 
 void testSameSeedGivesSamePuzzle() {
   GenerateOutcome a =
-      kakuro::generatePuzzle(optsFor(7, DifficultyLevel::Easy, 2));
+      kakuro::generatePuzzle(optsFor(6, DifficultyLevel::Easy, 2));
   GenerateOutcome b =
-      kakuro::generatePuzzle(optsFor(7, DifficultyLevel::Easy, 2));
+      kakuro::generatePuzzle(optsFor(6, DifficultyLevel::Easy, 2));
   checkGenerated(a, "seed 2, run a");
   checkGenerated(b, "seed 2, run b");
   if (!a.ok || !b.ok) return;
@@ -105,9 +109,9 @@ void testSameSeedGivesSamePuzzle() {
 
 void testDifferentSeedsDiffer() {
   GenerateOutcome a =
-      kakuro::generatePuzzle(optsFor(7, DifficultyLevel::Easy, 2));
+      kakuro::generatePuzzle(optsFor(6, DifficultyLevel::Easy, 2));
   GenerateOutcome b =
-      kakuro::generatePuzzle(optsFor(7, DifficultyLevel::Easy, 3));
+      kakuro::generatePuzzle(optsFor(6, DifficultyLevel::Easy, 3));
   checkGenerated(a, "seed 2");
   checkGenerated(b, "seed 3");
   if (!a.ok || !b.ok) return;
@@ -115,8 +119,9 @@ void testDifferentSeedsDiffer() {
 }
 
 void testGeneratedPuzzlesAreUniqueAndConsistent() {
-  // Small and mid sizes across seeds; every result is fully checked.
-  // (The size/seed combinations were measured; see header comment.)
+  // Small and mid sizes across seeds and difficulties; every result is
+  // fully checked. (The size/seed combinations were measured; see header
+  // comment.)
   for (int size : {4, 5, 6}) {
     for (unsigned seed = 1; seed <= 3; ++seed) {
       GenerateOutcome out = kakuro::generatePuzzle(
@@ -125,25 +130,26 @@ void testGeneratedPuzzlesAreUniqueAndConsistent() {
                               std::to_string(seed));
     }
   }
-  for (unsigned seed = 2; seed <= 4; ++seed) {
+  for (unsigned seed : {1u, 3u, 4u}) {
     GenerateOutcome out = kakuro::generatePuzzle(
-        optsFor(7, DifficultyLevel::Easy, seed));
-    checkGenerated(out, "size 7 seed " + std::to_string(seed));
+        optsFor(7, DifficultyLevel::Medium, seed));
+    checkGenerated(out, "size 7 medium seed " + std::to_string(seed));
   }
-  for (unsigned seed : {5u, 6u, 7u}) {
+  for (unsigned seed : {1u, 2u, 3u}) {
     GenerateOutcome out =
-        kakuro::generatePuzzle(optsFor(9, DifficultyLevel::Easy, seed));
-    checkGenerated(out, "size 9 seed " + std::to_string(seed));
+        kakuro::generatePuzzle(optsFor(9, DifficultyLevel::Hard, seed));
+    checkGenerated(out, "size 9 hard seed " + std::to_string(seed));
   }
 }
 
 void testEveryDifficultyIsReachable() {
-  // One reliable combination per difficulty (measured; see header comment).
+  // One reliable combination per difficulty (measured; see header
+  // comment).
   checkGenerated(
-      kakuro::generatePuzzle(optsFor(7, DifficultyLevel::Easy, 2, 5000)),
+      kakuro::generatePuzzle(optsFor(5, DifficultyLevel::Easy, 1, 5000)),
       "easy");
   checkGenerated(
-      kakuro::generatePuzzle(optsFor(9, DifficultyLevel::Medium, 2, 5000)),
+      kakuro::generatePuzzle(optsFor(6, DifficultyLevel::Medium, 1, 5000)),
       "medium");
   checkGenerated(
       kakuro::generatePuzzle(optsFor(9, DifficultyLevel::Hard, 1, 5000)),
