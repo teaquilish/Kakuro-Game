@@ -160,9 +160,62 @@ All phases done (0-9). Definition of done checked at the bottom.
   only the README — zero warnings — and ctest 12/12; its server serves
   the 15 bundled puzzles. Removed the personal path from this file.
 
+## Review fixes and redesign (open items)
+Second task round. Work on exactly one item at a time; for each item:
+write a measurement/test that shows the problem and save the result, fix
+it, run all tests, then look at it as a player would (play or new
+screenshots) and write down the 3 worst things left; repeat until an
+item is genuinely good. Items 3-6 expect 3-6 rounds.
+
+- [ ] 1. Crash: the server never cleans up finished threads. Give each
+  worker a shared `std::atomic<bool> done` set as its last action; the
+  accept loop joins and erases done workers; catch `std::system_error`
+  when starting a thread, close that connection and keep serving.
+  Test: thousands of requests, stored worker count stays small.
+- [ ] 2. Check position blames correct digits. Compare entered digits
+  with the unique solution (`wrongDigitsVs()`); for multi-solution
+  puzzles keep a search but stop once the board is solvable. Level 2
+  points at a small area (the runs with wrong digits), not every cell.
+  Tests: one wrong digit before/between/after correct ones; two wrong.
+- [ ] 3. Puzzles are mostly empty black squares. Goals: >=50% white
+  cells excluding row 0 and column 0; white cells in the first and last
+  playable row and column; exactly one solution; runs mostly 2..5.
+  Measure the white share per generation stage first; improve the
+  method, do not quietly lower the goal.
+- [ ] 4. "Hard" means our own logic got stuck. Add stronger human
+  techniques (candidate elimination by run arrangement, overlapping-area
+  sum comparisons), each explained in plain language; rate difficulty by
+  hardest technique needed and its frequency, not step count; every
+  bundled and generated puzzle must be solvable by the logic engine
+  start to finish. Replace all 15 bundled puzzles; extend test_bundled.
+- [ ] 5. Redesign the page: calm/crisp/a little playful; the given color
+  table as CSS variables (contrast >= 4.5); board is the star (invisible
+  clue-less black cells, faint diagonal, rounded cells with gaps, big
+  digits, 3x3 notes, faded finished-run clues); desktop layout (quiet
+  top bar, board center, right rail: combos, numpad, tools row, Hint as
+  the single main button, More menu); phone layout (44 px buttons);
+  single-cycle Hint button; fixed message area; hover/pressed/focus/
+  disabled states; <200 ms animations + reduced-motion; own SVG icons
+  with labels. Screenshots: light+dark at 1366x768, 1920x1080, 390x800
+  with empty / half-solved+notes+mistake / new-puzzle window / win;
+  inspect every one, fix, repeat.
+- [ ] 6. Lazy mode and Try mode. Assist setting Classic/Notes/Lazy
+  remembered between games. Lazy: after a player digit, fills cells that
+  are now forced (last empty cell of a run; cell with one candidate left
+  in its runs), no chain reactions, staggered helper-color fill, one undo
+  reverts all of it, never uses the hidden solution, win message says
+  Lazy was used. Try mode: guess digits look different, Keep/Discard
+  (Discard restores board+notes exactly), check works inside it.
+  Logic in src/core with tests for every rule, undo and mid-play refresh.
+- [ ] 7. Import your own puzzle: window with the text format, parser
+  error message, solution-count report (none / one / multiple), a short
+  format example.
+
+Current item: 1.
+
 ## Next step
-- none — the project is complete; see the definition-of-done checklist
-  below and the final summary in the conversation.
+- Item 1: measure the worker leak (test + request stress), then fix
+  Server::run() thread reaping and spawn failure handling.
 
 ## Hotfix after the first real user report: blank page
 - Symptom: the user's browser showed a blank (partly restored, stale) tab
