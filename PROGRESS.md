@@ -215,7 +215,7 @@ item is genuinely good. Items 3-6 expect 3-6 rounds.
   error message, solution-count report (none / one / multiple), a short
   format example.
 
-Current item: 4 (done). Next: 5.
+Current item: 5 (round 1). Next: 5 step 2.
 
 ## Item 1 result: server thread reaping
 - Measurement before the fix: 2000 sequential requests grew VmSize from
@@ -430,12 +430,47 @@ Current item: 4 (done). Next: 5.
      explained, but no content needs it yet; harder content or a t5-only
      bundle entry would show it off.
 
+## Item 5 round 1: the review text and the before-picture
+- The review's full text (colors table, board/layout/behavior rules,
+  screenshot matrix) is kept verbatim in `REVIEW.md` so no round works
+  from memory. Headless-Firefox note: it reports `prefers-color-scheme:
+  dark` by default, so theme screenshots must pass `?theme=light|dark`
+  explicitly (the first "light" captures were dark; identical bytes gave
+  it away).
+- Baseline screenshots taken and inspected (b5_*.png in the session tmp:
+  empty/half-solved+notes+mistake/win at 1366x768 light+dark, 390x800).
+  What fails the review, in the owner's words mapped to evidence:
+  1. "Beige everywhere" — the light theme's page and panels are beige.
+  2. "Heavy black grid" — clue-less black cells render as near-black
+     boxes; the light theme is full of strong dark areas.
+  3. "A loose pile of buttons that all look equally important" — Check
+     position, Solve, Step, Auto notes, Undo, Redo, Restart, Print are
+     identical pills; Hint is a dropdown plus a button, not one cycling
+     button; no single main action.
+  4. Top bar is a row of dropdowns (Puzzle/Play/New/size/difficulty/
+     Generate/Random); the review wants one "New puzzle" window.
+  5. Desktop has no number pad at all (hidden >= 900 px); the rail order
+     and the More-menu grouping do not exist.
+  6. Messages live in a flow log inside the panel and the win toast
+     covers the top of the board; nothing fixed near the board.
+  7. The board does not use its space: a 4x4 floats small in a huge
+     empty page; no use of the vertical room on a laptop.
+  8. Mistakes are red-only (no second sign); clue numbers crowd the
+     thick diagonal; digits are small (~35% of the cell), notes tiny.
+  9. No animations, no reduced-motion handling, no SVG icons besides the
+     theme toggle; no hover/pressed/focus/disabled system.
+  10. Phone: combinations sit below the pad and off-screen; no "open
+     above the pad when needed"; the control rows are not 44 px.
+- These ten are the round-2 worklist; the redesign rebuilds layout and
+  style from the REVIEW.md rules instead of polishing this page.
+
 ## Next step
-- Item 5, step 1: measure the current page as a first-time player — take
-  the required screenshot set (light+dark at 1366x768, 1920x1080,
-  390x800; empty / half-solved+notes+mistake / new-puzzle window / win),
-  inspect every one, and write down what fails the review's design goals
-  before touching any CSS.
+- Item 5 step 2 (round 2): rebuild the page — CSS variables from the
+  review table, board restyle (invisible clue-less cells, faint thin
+  diagonal, rounded gapped cells, big digits, 3x3 notes, light-green
+  finished runs), desktop layout (quiet top bar, board center, right
+  rail with combos/pad/tools/Hint+Check/More), New puzzle window,
+  single-cycle Hint, fixed message area, then the screenshot matrix.
 
 ## Hotfix after the first real user report: blank page
 - Symptom: the user's browser showed a blank (partly restored, stale) tab
