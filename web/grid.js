@@ -3,10 +3,10 @@
 // Grid rendering: builds the cell divs from the server state and updates
 // their classes. Every piece of game knowledge (rules, combinations,
 // flags) comes from the server; this file only decides how things are
-// shown: the tray-backed board (clue-less black cells show the tray),
-// plainly visible clue diagonals, rounded cells with gaps, big digits,
-// 3x3 notes, tinted finished runs and the small animations (all disabled
-// by prefers-reduced-motion in CSS).
+// shown: across is blue and down is orange, on the clue triangles and on
+// the runs of the selected cell; clue-less black cells are just page; big
+// digits, 3x3 notes, tinted finished runs and the small animations (all
+// disabled by prefers-reduced-motion in CSS).
 
 const Grid = (() => {
   let root = null;
@@ -32,7 +32,11 @@ const Grid = (() => {
   }
 
   function build(game) {
-    const key = game.rows + "x" + game.cols;
+    // The key covers the whole layout, not only the size: two puzzles of
+    // the same size have different clues and black cells.
+    const key = game.rows + "x" + game.cols + ":" + game.cells.map((c) =>
+        c.kind === "clue" ? c.clueDown + "\\" + c.clueAcross
+                          : c.kind[0]).join(" ");
     if (key === builtKey) return;
     builtKey = key;
     currentCols = game.cols;
@@ -47,6 +51,7 @@ const Grid = (() => {
       div.dataset.idx = String(idx);
       const r = Math.floor(idx / game.cols);
       const col = idx % game.cols;
+      div.style.setProperty("--wave", String(r + col));  // the win ripple
       if (c.kind === "white") {
         div.className = "cell white";
         div.title = "row " + (r + 1) + ", column " + (col + 1);
@@ -69,17 +74,18 @@ const Grid = (() => {
           down.className = "clue-down";
           down.textContent = String(c.clueDown);
           div.appendChild(down);
+          div.classList.add("has-down");
         }
         if (c.clueAcross > 0) {
           const across = document.createElement("span");
           across.className = "clue-across";
           across.textContent = String(c.clueAcross);
           div.appendChild(across);
+          div.classList.add("has-across");
         }
       } else {
-        // Clue-less black cells show the tray colour through them (CSS):
-        // the tray groups the puzzle into one designed object without a
-        // heavy black box.
+        // Clue-less black cells are the page itself (CSS), so nobody takes
+        // them for a playable cell.
         div.className = "cell black";
       }
       root.appendChild(div);
@@ -87,9 +93,8 @@ const Grid = (() => {
     }
   }
 
-  // Sizes the cells so the board uses the space it has. #grid is the tray:
-  // its own padding (10 px desktop, 8 px phone) and the 3 px cell gaps both
-  // count — (rows - 1) gaps between the cells.
+  // Sizes the cells so the board uses the space it has. The padding of
+  // #grid and the 3 px cell gaps both count — (rows - 1) gaps.
   function fit(game) {
     if (!game || cellEls.length === 0) return;
     const area = document.getElementById("board-area");
@@ -129,11 +134,17 @@ const Grid = (() => {
     const selIdx = view.selected
         ? view.selected.r * game.cols + view.selected.c : -1;
     // Highlight the runs of the selected cell (structure, not rules).
-    const highlighted = new Set();
+    // Across and down keep their own colour, also on the clue in front of
+    // the run.
+    const across = new Set();
+    const down = new Set();
     for (const run of game.runs) {
       if (!run.cells.includes(selIdx)) continue;
-      for (const ci of run.cells) highlighted.add(ci);
+      const set = run.horizontal ? across : down;
+      for (const ci of run.cells) set.add(ci);
+      set.add(run.cells[0] - (run.horizontal ? 1 : game.cols));
     }
+    root.classList.toggle("won", game.won === true);
     // Finished runs: full and the sum fits — the cells turn very light
     // green. This says the sum fits, not that the digits are correct.
     const done = new Set();
@@ -145,6 +156,8 @@ const Grid = (() => {
     for (let idx = 0; idx < cellEls.length; ++idx) {
       const el = cellEls[idx];
       const c = game.cells[idx];
+      el.classList.toggle("in-across", across.has(idx) && idx !== selIdx);
+      el.classList.toggle("in-down", down.has(idx) && idx !== selIdx);
       if (c.kind !== "white") continue;
       const digitEl = el.querySelector(".digit");
       const text = c.digit > 0 ? String(c.digit) : "";
@@ -183,7 +196,6 @@ const Grid = (() => {
         el.classList.add("done-pulse");
       }
       el.classList.toggle("sel", idx === selIdx);
-      el.classList.toggle("hl", highlighted.has(idx) && idx !== selIdx);
       el.classList.toggle("cursor", view.notesMode && idx === selIdx);
     }
     prevDone = done;
