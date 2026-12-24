@@ -43,6 +43,9 @@ class Server {
 
   uint16_t port() const { return port_; }
   const ServerConfig& config() const { return cfg_; }
+  // The listening socket; a spawned child (the browser opener) closes it
+  // so the port is not kept alive by a process we did not start.
+  int listenFd() const { return listenFd_; }
   // Set by the signal handler path; generators check it to abort early.
   const std::atomic<bool>& stopping() const { return stopping_; }
   // The game endpoints; valid after start().

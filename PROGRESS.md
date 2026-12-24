@@ -164,6 +164,29 @@ All phases done (0-9). Definition of done checked at the bottom.
 - none — the project is complete; see the definition-of-done checklist
   below and the final summary in the conversation.
 
+## Hotfix after the first real user report: blank page
+- Symptom: the user's browser showed a blank (partly restored, stale) tab
+  and nothing ever loaded. Diagnosis: the server process had ONE thread,
+  parked in `do_wait` — `main()` opened the browser with
+  `std::system("xdg-open …")` and waited for it, and on this desktop
+  `xdg-open` waits for the browser to quit. The accept loop never ran;
+  every request sat in the listen backlog. All earlier visual checks used
+  `--no-browser`, which is why this never showed up before.
+- Fix: the opener is now a detached child — `fork()` + `setsid()`, the
+  child closes the inherited listen fd (so the port is not kept bound by
+  the browser process), then `execl`s `sh -c xdg-open …`; the parent does
+  not wait (`SIGCHLD` ignored, so no zombie). Serving can no longer be
+  blocked by anything the desktop does with the browser.
+- Verified: with a fake `xdg-open` that sleeps 20 s, the server answers
+  `/` and `/api/*` immediately and the opener child is a session leader
+  (detached); full page screenshot from the fixed build; ctest 12/12.
+- Port note: with the old code the browser chain inherited the listen fd
+  and kept 8081 bound without ever accepting (a "black-hole" port) until
+  it exited; the stuck server was killed (SIGKILL: its main thread was
+  parked in the old wait), the user's frozen browser window was left
+  alone — closing it frees 8081 again. The fix closes that fd in the
+  child, so this cannot recur.
+
 ## Definition of done (SPEC.md section 9)
 - [x] Clean clone builds by following the README (build/clean-clone).
 - [x] All tests pass (ctest 12/12 in the main build and the clone).

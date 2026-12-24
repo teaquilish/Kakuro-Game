@@ -3,6 +3,8 @@
 // opens the browser.
 
 #include <sys/stat.h>
+#include <sys/types.h>
+#include <unistd.h>
 
 #include <csignal>
 #include <cstdlib>
@@ -134,11 +136,22 @@ int main(int argc, char** argv) {
   std::signal(SIGPIPE, SIG_IGN);
 
   if (!noBrowser) {
-    // Best effort; the address above works even if this fails.
+    // Best effort — and best effort must never block: on some desktops
+    // xdg-open waits for the browser to quit, and waiting here would mean
+    // the server never serves at all. So fork a detached child that drops
+    // the listening socket (the port must not live on in the browser) and
+    // execs the opener; SIG_IGN reaps the child when it exits.
+    std::signal(SIGCHLD, SIG_IGN);
     std::string cmd = "xdg-open \"http://127.0.0.1:" + std::to_string(server.port()) +
                       "\" >/dev/null 2>&1";
-    int rc = std::system(cmd.c_str());
-    (void)rc;
+    pid_t pid = ::fork();
+    if (pid == 0) {
+      ::setsid();  // the opener and the browser outlive our terminal
+      int fd = server.listenFd();
+      if (fd >= 0) ::close(fd);
+      ::execl("/bin/sh", "sh", "-c", cmd.c_str(), static_cast<char*>(nullptr));
+      ::_exit(127);
+    }
   }
 
   server.run();
