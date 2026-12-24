@@ -103,6 +103,7 @@
           <button id="btn-step" type="button" title="Explain and apply the next move">Step by step</button>
           <button id="btn-auto-notes" type="button" title="Fill possible digits as pencil notes">Auto notes</button>
           <button id="btn-restart" type="button" title="Restart this puzzle">Restart</button>
+          <button id="btn-import" type="button" title="Play a puzzle text of your own">Import puzzle…</button>
           <button id="btn-print" type="button" title="Print this puzzle clean, for offline play">Print</button>
         </div>
       </div>
@@ -183,6 +184,30 @@
     <form method="dialog" class="set-close">
       <button type="submit">Close</button>
     </form>
+  </dialog>
+
+  <!-- Item 7: play a puzzle of your own. The window shows the text
+       format, reports the parser's error when the text is unreadable,
+       and how many solutions fit before anything is loaded. -->
+  <dialog id="import-dialog" aria-label="Import a puzzle">
+    <h2>Import a puzzle</h2>
+    <p class="import-help">One line per row. <code>#</code> is a black
+      cell, <code>.</code> a white cell, and a clue looks like
+      <code>4\3</code>: the down sum, a backslash, the across sum. Either
+      side may be empty (<code>\7</code> or <code>7\</code>), and every
+      row must have the same number of cells.</p>
+    <pre id="import-example"># 4\ 3\
+\3 . .
+\4 . .</pre>
+    <textarea id="import-text" rows="7" spellcheck="false"
+      placeholder="# 4\ 3\&#10;\3 . .&#10;\4 . ."></textarea>
+    <p id="import-result" class="import-result" role="status"></p>
+    <div class="import-actions">
+      <form method="dialog"><button type="submit">Cancel</button></form>
+      <span class="grow"></span>
+      <button id="btn-import-check" type="button">Check text</button>
+      <button id="btn-import-do" type="button" disabled>Import</button>
+    </div>
   </dialog>
 
   <!-- The win moment: one card, one gentle animation, the score. -->

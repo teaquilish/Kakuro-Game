@@ -117,6 +117,8 @@ const UI = (() => {
       name.textContent = "New puzzle";
     } else if (id === "saved") {
       name.textContent = "Your game";
+    } else if (id === "imported") {
+      name.textContent = "Your puzzle";
     } else {
       name.textContent = id.split("/").pop().replace(/\.kakuro$/, "");
     }

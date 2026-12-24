@@ -672,6 +672,69 @@ void testTryModeEndpoint(Fixture& f) {
   CHECK_EQ(bad.status, 400);
 }
 
+void testImport(Fixture& f) {
+  loadSpec(f);
+  // Missing text.
+  CHECK_EQ(postJson(f, "/api/import", "{}").status, 400);
+  // Unreadable text: the parser's own error comes back as the message.
+  Result bad = postJson(f, "/api/import", R"({"text": "hello"})");
+  CHECK_EQ(bad.status, 400);
+  Value bv = parseBody(bad, "import bad");
+  CHECK(bv.find("ok") != nullptr && !bv.find("ok")->asBool());
+  CHECK(bv.find("error") != nullptr && !bv.find("error")->asString().empty());
+
+  // The spec puzzle: one solution. A check (no load) changes nothing.
+  const std::string specJson =
+      R"({"text": "# 4\\ 3\\\n\\3 . .\n\\4 . .\n"})";
+  Result one = postJson(f, "/api/import", specJson);
+  CHECK_EQ(one.status, 200);
+  Value ov = parseBody(one, "import one");
+  CHECK_EQ(ov.find("solutions")->asString(), std::string("one"));
+  CHECK_EQ(ov.find("rows")->asInt(), 3);
+  Result st = test_client::get(f.port(), "/api/state");
+  Value sv = parseBody(st, "after check");
+  const Value* s = stateOf(sv);
+  CHECK(s != nullptr);
+  if (s != nullptr) {
+    CHECK_EQ(s->find("puzzle")->find("id")->asString(),
+             std::string("easy/spec_unique.kakuro"));
+  }
+
+  // A puzzle that parses but cannot be solved: the across sums 3/3 need
+  // small digits, the down sums 3/17 need {1,2} and {8,9} in the same
+  // cells. Reported as none, never loaded. (The parser itself rejects
+  // impossible sums like 2 for two cells — that is a parse error above.)
+  const std::string noneJson =
+      R"({"text": "# 3\\ 17\\\n\\3 . .\n\\3 . .\n"})";
+  Result n = postJson(f, "/api/import", noneJson);
+  CHECK_EQ(n.status, 200);
+  CHECK_EQ(parseBody(n, "import none").find("solutions")->asString(),
+           std::string("none"));
+  const std::string noneLoad =
+      R"({"text": "# 3\\ 17\\\n\\3 . .\n\\3 . .\n", "load": true})";
+  CHECK_EQ(postJson(f, "/api/import", noneLoad).status, 400);
+
+  // Two solutions: reported as multiple; loading is allowed. The play
+  // settings carry over to the imported puzzle.
+  CHECK_EQ(postJson(f, "/api/assist", R"({"mode": "lazy"})").status, 200);
+  const std::string multiJson =
+      R"({"text": "# 3\\ 3\\\n\\3 . .\n\\3 . .\n", "load": true})";
+  Result m = postJson(f, "/api/import", multiJson);
+  CHECK_EQ(m.status, 200);
+  Value mv = parseBody(m, "import multi");
+  CHECK_EQ(mv.find("solutions")->asString(), std::string("multiple"));
+  const Value* ms = stateOf(mv);
+  CHECK(ms != nullptr);
+  if (ms != nullptr) {
+    CHECK_EQ(ms->find("puzzle")->find("id")->asString(),
+             std::string("imported"));
+    CHECK_EQ(ms->find("assist")->asString(), std::string("Lazy"));
+  }
+  // Back to a clean spec game for the tests that follow.
+  CHECK_EQ(postJson(f, "/api/assist", R"({"mode": "classic"})").status, 200);
+  loadSpec(f);
+}
+
 void testSolveFill(Fixture& f) {
   loadSpec(f);
   postJson(f, "/api/digit", R"({"row":1,"col":1,"digit":2})");  // wrong
@@ -971,6 +1034,7 @@ int main() {
     testScoreCounters(f);
     testAssistEndpoint(f);
     testTryModeEndpoint(f);
+    testImport(f);
     testSolveFill(f);
     testSolveStep(f);
     testAutoNotesEndpoint(f);

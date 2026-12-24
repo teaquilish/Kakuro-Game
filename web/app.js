@@ -257,6 +257,73 @@
                     : "Try mode off.");
   }
 
+  // --- the import window (item 7) -------------------------------------------
+
+  function openImport() {
+    closeMoreMenu();
+    $("import-text").value = "";
+    importNote("", false);
+    $("btn-import-do").disabled = true;
+    $("import-dialog").showModal();
+  }
+
+  function importNote(message, isErr) {
+    const res = $("import-result");
+    res.textContent = message;
+    res.classList.toggle("err", !!isErr);
+  }
+
+  // First step: parse and count. Nothing is loaded yet.
+  async function checkImport() {
+    const text = $("import-text").value;
+    $("btn-import-do").disabled = true;
+    let data;
+    try {
+      const res = await postJSON("/api/import", { text });
+      data = res.data;
+      setOnline(true);
+    } catch (e) {
+      setOnline(false);
+      UI.setStatus("The Kakuro program is not answering.");
+      return;
+    }
+    if (!data.ok) {
+      importNote(data.error || "That text could not be read.", true);
+      return;
+    }
+    if (data.solutions === "none") {
+      importNote("0 solutions — this puzzle cannot be solved, so it " +
+                 "cannot be imported.", true);
+      return;
+    }
+    if (data.solutions === "one") {
+      importNote("1 solution — ready to import.");
+    } else if (data.solutions === "multiple") {
+      importNote("More than one solution fits — the puzzle is not " +
+                 "unique. You can still import it.");
+    } else {
+      importNote("The check could not finish; the puzzle is large. " +
+                 "You can still import it.");
+    }
+    $("btn-import-do").disabled = false;
+  }
+
+  // Second step: load the checked text as the current game.
+  async function doImport() {
+    const text = $("import-text").value;
+    const data = await act("/api/import", { text, load: true });
+    if (!data) return;
+    if (!data.ok) {
+      importNote(data.error || "That did not work.", true);
+      return;
+    }
+    $("import-dialog").close();
+    UI.log(data.message || "Puzzle imported.", "info");
+    // A fresh position: the hint cycle starts over.
+    hintLevel = 1;
+    updateHintTitle();
+  }
+
   async function doUndo() {
     const data = await act("/api/undo");
     if (data && !data.ok) UI.setStatus(data.error || "Nothing to undo.");
@@ -642,6 +709,9 @@
   wire("btn-step", doStep);
   wire("btn-auto-notes", () => doAutoNotes(false));
   wire("btn-restart", doRestart);
+  wire("btn-import", openImport);
+  wire("btn-import-check", checkImport);
+  wire("btn-import-do", doImport);
   wire("btn-print", () => window.print());
   wire("btn-notes", toggleNotes);
   wire("btn-erase", clearCell);
@@ -712,6 +782,21 @@
     const q = new URLSearchParams(location.search);
     if (q.has("new")) UI.openNewPuzzle();
     if (q.has("settings")) UI.openSettings();
+    // ?import=1|err|ok opens the import window, pre-filled like a player
+    // who just pressed "Check text" — used to inspect the three looks
+    // headlessly, where the page cannot be typed into.
+    if (q.has("import")) {
+      openImport();
+      const demo = q.get("import") || "";
+      if (demo === "err") {
+        $("import-text").value = "hello";
+        importNote("line 1 column 1: unknown token \"hello\"", true);
+      } else if (demo === "ok") {
+        $("import-text").value = "# 4\\ 3\\\n\\3 . .\n\\4 . .\n";
+        importNote("1 solution — ready to import.", false);
+        $("btn-import-do").disabled = false;
+      }
+    }
     if (q.has("reduce")) document.documentElement.dataset.reduce = "1";
   } catch (e) { /* ignore */ }
 

@@ -211,11 +211,12 @@ item is genuinely good. Items 3-6 expect 3-6 rounds.
   Lazy was used. Try mode: guess digits look different, Keep/Discard
   (Discard restores board+notes exactly), check works inside it.
   Logic in src/core with tests for every rule, undo and mid-play refresh.
-- [ ] 7. Import your own puzzle: window with the text format, parser
+- [x] 7. Import your own puzzle: window with the text format, parser
   error message, solution-count report (none / one / multiple), a short
   format example.
 
-Current item: 6 (done, two player-eye rounds). Next: item 7 (import window).
+Current item: 7 (done). Next: the finish checklist (all tests, clean-copy
+build, new screenshots, README screenshot, final report).
 
 ## Item 1 result: server thread reaping
 - Measurement before the fix: 2000 sequential requests grew VmSize from
@@ -565,10 +566,34 @@ Current item: 6 (done, two player-eye rounds). Next: item 7 (import window).
   pad, the Lazy status message. Round 2: dashed guesses and the note
   read well on desktop and phone; nothing left that would annoy.
 
+## Item 7 result: import window
+- `POST /api/import {text, load?}`: the parser's own error (line/column +
+  what it expected) is the error message; a successful parse is checked
+  with the solver (stops at two solutions) and reported as
+  `solutions: none|one|multiple|unknown` ("unknown" = node cap reached,
+  said plainly instead of guessed). Without `load` it only reports; with
+  `load` the puzzle becomes the current game ("Your puzzle", autosaved,
+  play settings carried over). A puzzle with no solution is never
+  loaded — 400 with the reason. Note: the parser itself rejects
+  impossible sums (e.g. 2 for two cells), so "none" needs feasible but
+  contradictory clues (e.g. across 3/3 with down 3/17).
+- Page: "Import puzzle…" in the More menu opens the window: format help,
+  a pre-block example, textarea with a matching placeholder, one verdict
+  line (red for errors and for "0 solutions"), Check text then Import.
+  `?import=1|err|ok` pre-fills the three looks for screenshots.
+- Tests: testImport (bad text 400 with the parser error; spec text one;
+  none reported and load blocked; multiple reported and loaded; settings
+  carry over). ctest 13/13.
+- Player-eye rounds: round 1's worst things were the imported puzzle
+  titled "imported" in the top bar (now "Your puzzle"), a placeholder
+  missing the trailing backslash, and (phone) checking the dialog fits —
+  it does. Round 2 clean on desktop and phone.
+
 ## Next step
-- Item 7: import window — paste puzzle text, show the parser error when
-  the text is wrong, report how many solutions the puzzle has (none /
-  one / multiple) before loading it, and show a short format example.
+- Finish checklist (SPEC.md section 9): all tests, clean-copy build,
+  fresh screenshots inspected, README screenshot updated, then report
+  changes, white-cell share per bundled puzzle, techniques needed and
+  remaining shortcomings.
 
 ## Hotfix after the first real user report: blank page
 - Symptom: the user's browser showed a blank (partly restored, stale) tab

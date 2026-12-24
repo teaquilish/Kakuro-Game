@@ -8,6 +8,7 @@
 #include "core/helpers.h"
 #include "core/parser.h"
 #include "core/rules.h"
+#include "core/solver.h"
 #include "server/api_support.h"
 
 namespace kakuro {
@@ -33,7 +34,8 @@ bool isPostEndpoint(const std::string& path) {
          path == "/api/restart" || path == "/api/hint" ||
          path == "/api/check" || path == "/api/solve" ||
          path == "/api/pause" || path == "/api/assist" ||
-         path == "/api/try" || path == "/api/keep" || path == "/api/discard";
+         path == "/api/try" || path == "/api/keep" ||
+         path == "/api/discard" || path == "/api/import";
 }
 
 }  // namespace
@@ -245,6 +247,7 @@ HttpResponse GameApi::dispatchLocked(const HttpRequest& req) {
   if (path == "/api/try") return handleTry(body);
   if (path == "/api/keep") return handleKeep();
   if (path == "/api/discard") return handleDiscard();
+  if (path == "/api/import") return handleImport(body);
   return jsonReply(404, errorJson("unknown endpoint"));
 }
 
@@ -653,6 +656,67 @@ HttpResponse GameApi::handleDiscard() {
                              : "No guesses to discard."));
   out.set("state", stateValue());
   return jsonReply(200, out);
+}
+
+// Item 7: import a puzzle from pasted text. The parser's own error is the
+// error message (it names the line and what it expected); the solution
+// count is reported honestly — the search stops at two, so "multiple"
+// means "at least two". A puzzle with no solution is never loaded.
+HttpResponse GameApi::handleImport(const json::Value& body) {
+  const json::Value* text = body.find("text");
+  if (text == nullptr || text->type != json::Type::String) {
+    return jsonReply(400, errorJson("missing field \"text\""));
+  }
+  std::string err;
+  auto board = parsePuzzleText(text->asString(), &err);
+  if (!board) {
+    return jsonReply(400, errorJson(err));
+  }
+  const SolveOutcome out = solvePuzzle(*board);
+  std::string solutions;
+  switch (out.result) {
+    case SolveResult::None:     solutions = "none"; break;
+    case SolveResult::Unique:   solutions = "one"; break;
+    case SolveResult::Multiple: solutions = "multiple"; break;
+    case SolveResult::Limit:    solutions = "unknown"; break;
+  }
+
+  bool load = false;
+  const json::Value* want = body.find("load");
+  if (want != nullptr && want->type == json::Type::Bool) {
+    load = want->asBool();
+  }
+
+  json::Value report = json::Value::makeObject();
+  report.set("ok", yes(true));
+  report.set("solutions", str(solutions));
+  report.set("rows", num(static_cast<double>(board->rows())));
+  report.set("cols", num(static_cast<double>(board->cols())));
+  if (!load) return jsonReply(200, report);
+
+  if (solutions == "none") {
+    return jsonReply(400,
+                    errorJson("This puzzle has no solution; nothing was loaded."));
+  }
+  game_ = GameState(std::move(*board));
+  // The play settings (item 6) carry over to the imported puzzle.
+  game_->setAssistMode(assistMode_);
+  game_->setTryMode(trySetting_);
+  currentId_ = "imported";
+  currentDifficulty_ = "";
+  lastTick_ = std::chrono::steady_clock::now();
+  persistLocked();
+  std::string message = "Imported: the puzzle has exactly one solution.";
+  if (solutions == "multiple") {
+    message = "Imported: more than one solution fits — the puzzle is not "
+              "unique.";
+  } else if (solutions == "unknown") {
+    message = "Imported: the search could not finish, so the number of "
+              "solutions is unknown.";
+  }
+  report.set("message", str(message));
+  report.set("state", stateValue());
+  return jsonReply(200, report);
 }
 
 // stateValue() (the JSON serialization of the whole game) lives in

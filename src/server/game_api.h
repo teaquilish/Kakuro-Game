@@ -85,6 +85,9 @@ class GameApi {
   HttpResponse handleTry(const json::Value& body);
   HttpResponse handleKeep();
   HttpResponse handleDiscard();
+  // Item 7: import a puzzle from pasted text. Without "load" the call is
+  // a check: it parses and counts the solutions (stopping at two).
+  HttpResponse handleImport(const json::Value& body);
   HttpResponse dispatchLocked(const HttpRequest& req);  // mu_ held
   HttpResponse handleGenerate(const json::Value& body);
   HttpResponse handleGenerateCancel(const json::Value& body);

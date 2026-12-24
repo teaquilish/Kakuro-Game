@@ -52,6 +52,21 @@ the number pad behaves like the keyboard. Everything reachable by keyboard alone
 - **Auto notes** — fills candidate digits for empty cells, keeps them updated.
   Never overwrites the player's own notes without asking (the page confirms
   first, then sends `overwrite: true`).
+- **Assist (Classic/Notes/Lazy)** and **Try mode** — settings window. Lazy
+  fills, after a digit the player typed, the cells that are now forced (one
+  candidate left in the cell's runs); the fills join the same move, so one
+  undo reverts them all; they never chain and never touch the hidden
+  solution. Notes shows the still-fitting digits as pencil notes instead.
+  Try mode makes typed digits guesses (dashed underline) that Keep/Discard
+  decide the fate of; Check works inside it, Hint and Solve wait for the
+  guesses. Both settings live on the server, so they are remembered
+  between games and survive a reload.
+- **Import** — paste a puzzle as text (the window shows the format and an
+  example). The parser's own error is shown when the text is unreadable;
+  otherwise the window reports how many solutions fit (none / one /
+  multiple, or "unknown" when the search hits its node cap). A puzzle with
+  no solution is never loaded; the imported puzzle becomes the current
+  game ("Your puzzle") and is autosaved like any other.
 
 ## Game requests (all JSON over HTTP on 127.0.0.1)
 
@@ -74,6 +89,7 @@ the number pad behaves like the keyboard. Everything reachable by keyboard alone
 | `POST /api/solve` | `{mode: "fill" \| "step"}` |
 | `POST /api/notes/auto` | `{overwrite: bool}` |
 | `POST /api/generate` | `{size?, difficulty, seed?, timeLimitMs?}` → `{jobId, job}`; 409 while one job runs |
+| `POST /api/import` | `{text, load?}` parse pasted puzzle text; without `load` it is a check: `{ok, solutions: none/one/multiple/unknown, rows, cols}`; with `load` the puzzle becomes the current game (never when it has no solution) |
 | `POST /api/generate/cancel` | `{jobId?}` → `{ok}`; 404 when no job runs |
 | `GET /api/generate/status` | `{job}`: phase (running/done/failed/cancelled), progress (seedsTried, attempts), error |
 

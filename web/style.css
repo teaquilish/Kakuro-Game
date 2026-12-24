@@ -555,6 +555,53 @@ dialog h3 { margin: 16px 0 8px; font-size: 14px; color: var(--text-quiet); }
 
 .set-close { text-align: right; margin-top: 4px; }
 
+/* The import window (item 7): the format example, the text box, and one
+   line for the verdict — the parser's error or the solution count. */
+.import-help { font-size: 13.5px; color: var(--text-quiet); margin: 0 0 8px; }
+.import-help code { font-size: 12.5px; }
+
+#import-example {
+  background: var(--clue-bg);
+  color: var(--clue-num);
+  border-radius: 8px;
+  padding: 8px 10px;
+  margin: 0 0 10px;
+  font-size: 13px;
+  line-height: 1.45;
+  overflow-x: auto;
+}
+
+#import-text {
+  width: 100%;
+  box-sizing: border-box;
+  font-family: ui-monospace, monospace;
+  font-size: 13px;
+  background: var(--cell-white);
+  color: var(--text);
+  border: 1px solid var(--cell-border);
+  border-radius: 8px;
+  padding: 8px;
+  resize: vertical;
+}
+
+#import-result {
+  min-height: 20px;
+  margin: 8px 0 0;
+  font-size: 13.5px;
+}
+
+#import-result.err { color: var(--mistake-text); }
+
+.import-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.import-actions .grow { flex: 1; }
+.import-actions form { display: inline-flex; margin: 0; }
+
 #np-generate {
   display: grid;
   grid-template-columns: auto 1fr;
