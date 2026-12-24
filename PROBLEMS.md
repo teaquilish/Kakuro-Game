@@ -27,4 +27,9 @@ review items.
   verified with light+dark zooms.
 - 2026-12-24 (player): the whole design looks too sloppy; asked for a
   modern, clean, eye-catching redesign — a design subagent writes the
-  proposal (.md only), a second subagent implements it. In progress.
+  proposal (.md only), a second subagent implements it. Done:
+  REDESIGN.md ("Ink, paper, and one voltage") implemented in web/;
+  two corrections applied (dark selection ring must be light — the
+  doc's ink ring is ~1.1:1 on the dark mistake tint; phone top bar
+  truncated "canyon" and wrapped "New puzzle" — label shortens to
+  "New" under 560px). screenshot.png now shows the new design.

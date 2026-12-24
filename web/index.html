@@ -17,9 +17,11 @@
     </div>
     <div id="topbar-right">
       <span id="timer" aria-label="Elapsed time">0:00</span>
-      <button id="btn-new-puzzle" type="button" title="Start a new puzzle">
+      <button id="btn-new-puzzle" type="button" title="Start a new puzzle"
+              aria-label="Start a new puzzle">
         <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v10M3 8h10" class="ic"/></svg>
-        New puzzle
+        <span class="lbl-long">New puzzle</span>
+        <span class="lbl-short" aria-hidden="true">New</span>
       </button>
       <button id="btn-settings" type="button" aria-label="Settings"
               title="Settings: theme, assist, try mode">
@@ -66,10 +68,18 @@
       </div>
 
       <div id="tools-row" aria-label="Small tools">
-        <button id="btn-notes" type="button" aria-pressed="false" title="Notes mode (N)">Notes</button>
-        <button id="btn-erase" type="button" title="Erase the selected cell">Erase</button>
-        <button id="btn-undo" type="button" title="Undo (Ctrl+Z)">Undo</button>
-        <button id="btn-redo" type="button" title="Redo (Ctrl+Y)">Redo</button>
+        <button id="btn-notes" type="button" aria-pressed="false" title="Notes mode (N)">
+          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M11 2.5L13.5 5 5.5 13l-3 .5.5-3z" class="ic"/></svg>
+          Notes</button>
+        <button id="btn-erase" type="button" title="Erase the selected cell">
+          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5.8 3.5h7.7v9H5.8L2 8z" class="ic"/><path d="M9.6 6.3l2.8 3.4m0-3.4l-2.8 3.4" class="ic"/></svg>
+          Erase</button>
+        <button id="btn-undo" type="button" title="Undo (Ctrl+Z)">
+          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5.5 3l-3 3 3 3" class="ic"/><path d="M2.5 6H10a3.5 3.5 0 0 1 0 7H7.5" class="ic"/></svg>
+          Undo</button>
+        <button id="btn-redo" type="button" title="Redo (Ctrl+Y)">
+          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10.5 3l3 3-3 3" class="ic"/><path d="M13.5 6H6a3.5 3.5 0 0 0 0 7h2.5" class="ic"/></svg>
+          Redo</button>
       </div>
 
       <!-- Try mode: the fate of the guesses, shown while any exist. -->
@@ -79,7 +89,7 @@
       </div>
 
       <div id="main-row">
-        <button id="btn-hint" type="button" class="main" title="Hint (H): press again for why, again to fill">
+        <button id="btn-hint" type="button" class="primary" title="Hint (H): press again for why, again to fill">
           <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2a4.5 4.5 0 0 1 2.5 8.2V12h-5v-1.8A4.5 4.5 0 0 1 8 2z M6.5 14h3" class="ic"/></svg>
           Hint
         </button>
@@ -122,7 +132,7 @@
       </select>
       <label for="gen-size">Size</label>
       <select id="gen-size" aria-label="Grid size for a generated puzzle"></select>
-      <button id="btn-generate" type="button" class="main">Generate</button>
+      <button id="btn-generate" type="button" class="primary">Generate</button>
     </div>
     <div id="gen-progress" role="status" hidden>
       <span id="gen-text"></span>
@@ -139,7 +149,7 @@
     <p id="confirm-text"></p>
     <form method="dialog">
       <button value="cancel" type="submit">Cancel</button>
-      <button id="confirm-yes" value="yes" type="submit">OK</button>
+      <button id="confirm-yes" class="primary" value="yes" type="submit">OK</button>
     </form>
   </dialog>
 
@@ -206,7 +216,7 @@
       <form method="dialog"><button type="submit">Cancel</button></form>
       <span class="grow"></span>
       <button id="btn-import-check" type="button">Check text</button>
-      <button id="btn-import-do" type="button" disabled>Import</button>
+      <button id="btn-import-do" class="primary" type="button" disabled>Import</button>
     </div>
   </dialog>
 
@@ -218,7 +228,7 @@
       </div>
       <h2>Solved!</h2>
       <p id="win-time"></p>
-      <button id="btn-win-close" type="button">Keep looking at the board</button>
+      <button id="btn-win-close" class="primary" type="button">Keep looking at the board</button>
     </div>
   </div>
 

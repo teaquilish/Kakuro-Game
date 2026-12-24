@@ -492,11 +492,28 @@
         ", attempts: " + job.attempts;
   }
 
+  // While a generation job runs, the Generate button wears the quiet
+  // loading look (§6.7): "Generating…" + aria-busy, disabled appearance —
+  // but it stays focusable, so the focus ring survives.
+  function setGenerateBusy(busy) {
+    const b = $("btn-generate");
+    if (busy) {
+      b.textContent = "Generating…";
+      b.setAttribute("aria-busy", "true");
+      b.classList.add("busy");
+    } else {
+      b.textContent = "Generate";
+      b.removeAttribute("aria-busy");
+      b.classList.remove("busy");
+    }
+  }
+
   function stopGenerate() {
     genJobId = null;
     window.clearInterval(genTimer);
     genTimer = 0;
     UI.hideGenProgress();
+    setGenerateBusy(false);
   }
 
   async function pollGenerate() {
@@ -553,6 +570,7 @@
     // !data.ok with a jobId: a job is already running (maybe from another
     // tab) — follow it instead of failing.
     genJobId = data.jobId;
+    setGenerateBusy(true);
     UI.showGenProgress("Starting generation…");
     window.clearInterval(genTimer);
     genTimer = window.setInterval(pollGenerate, 700);
@@ -766,6 +784,7 @@
     // embeds it, so the progress shows on the first paint.
     if (initial.gen && initial.gen.phase === "running") {
       genJobId = initial.gen.jobId;
+      setGenerateBusy(true);
       UI.showGenProgress(genText(initial.gen));
       genTimer = window.setInterval(pollGenerate, 700);
     }

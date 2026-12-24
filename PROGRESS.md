@@ -605,10 +605,32 @@ Current item: all seven done; finish checklist done (see "Finish" below).
   missing the trailing backslash, and (phone) checking the dialog fits —
   it does. Round 2 clean on desktop and phone.
 
+## Redesign after the finish (owner request)
+- The owner played and said the design looked "too sloppy" and asked for
+  a modern, clean, eye-catching rebuild, using two qwen subagents: one
+  thought it up (REDESIGN.md, "Ink, paper, and one voltage" — neutral
+  tiered surfaces, hairlines, layered shadows, keycap buttons, one
+  indigo accent for action; full token tables + 43-pair contrast audit
+  for a near-white and a near-black theme), one implemented it in web/
+  only. The owner's earlier complaints stayed fixed: clue diagonal 2 px
+  and plainly visible, selection ring readable on every background.
+- Corrections the parent applied on top of the subagents' work:
+  (1) the doc's dark --sel-ring #1E2130 is ~1.1:1 on the dark mistake
+  tint — dark uses a light ring (#FFE08A) instead; (2) the phone top
+  bar truncated the puzzle name and wrapped the New puzzle button —
+  the label shortens to "New" and the difficulty tag hides under 560 px.
+- Verified: node --check on all JS; ctest 13/13; screenshot matrix
+  (halfclean light/dark/phone, mistake light/dark, win, settings,
+  try, lazy, import) inspected; selected+mistake shows tint+ring in
+  both themes; helper cells keep the corner dot sign. README
+  screenshot.png replaced with the new design.
+- The board tray (clue-less black cells show the tray colour, not a
+  heavy black box) is the one recorded deviation from REVIEW.md, with
+  rationale in REDESIGN.md §5.2.
+
 ## Next step
-- Nothing open: all seven review items and the finish checklist are
-  done. The remaining shortcomings are listed in the final report and
-  in "Known problems" above. New play-round notes go to PROBLEMS.md.
+- Nothing open: all seven review items, the finish checklist and the
+  redesign are done. New play-round notes go to PROBLEMS.md.
 
 ## Hotfix after the first real user report: blank page
 - Symptom: the user's browser showed a blank (partly restored, stale) tab

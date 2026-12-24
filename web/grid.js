@@ -3,9 +3,10 @@
 // Grid rendering: builds the cell divs from the server state and updates
 // their classes. Every piece of game knowledge (rules, combinations,
 // flags) comes from the server; this file only decides how things are
-// shown: invisible clue-less black cells, thin faint diagonals, rounded
-// cells with gaps, big digits, 3x3 notes, light-green finished runs and
-// the small animations (all disabled by prefers-reduced-motion in CSS).
+// shown: the tray-backed board (clue-less black cells show the tray),
+// plainly visible clue diagonals, rounded cells with gaps, big digits,
+// 3x3 notes, tinted finished runs and the small animations (all disabled
+// by prefers-reduced-motion in CSS).
 
 const Grid = (() => {
   let root = null;
@@ -76,8 +77,9 @@ const Grid = (() => {
           div.appendChild(across);
         }
       } else {
-        // Clue-less black cells are invisible: the page shows through and
-        // the puzzle has its own shape instead of sitting in a dark box.
+        // Clue-less black cells show the tray colour through them (CSS):
+        // the tray groups the puzzle into one designed object without a
+        // heavy black box.
         div.className = "cell black";
       }
       root.appendChild(div);
@@ -85,15 +87,22 @@ const Grid = (() => {
     }
   }
 
-  // Sizes the cells so the board uses the space it has. The gap counts:
-  // (rows - 1) gaps between the cells.
+  // Sizes the cells so the board uses the space it has. #grid is the tray:
+  // its own padding (10 px desktop, 8 px phone) and the 3 px cell gaps both
+  // count — (rows - 1) gaps between the cells.
   function fit(game) {
     if (!game || cellEls.length === 0) return;
     const area = document.getElementById("board-area");
     const msgs = document.getElementById("message-area");
     const gap = 3;
-    const availW = Math.max(160, area.clientWidth - 8 - gap * (game.cols - 1));
-    const availH = Math.max(160, area.clientHeight -
+    const cs = window.getComputedStyle(root);
+    const padX = (parseFloat(cs.paddingLeft) || 0) +
+                 (parseFloat(cs.paddingRight) || 0);
+    const padY = (parseFloat(cs.paddingTop) || 0) +
+                 (parseFloat(cs.paddingBottom) || 0);
+    const availW = Math.max(160, area.clientWidth - padX - 8 -
+        gap * (game.cols - 1));
+    const availH = Math.max(160, area.clientHeight - padY -
         (msgs ? msgs.offsetHeight + 14 : 0) - 8 - gap * (game.rows - 1));
     const size = Math.max(22, Math.min(88, Math.floor(Math.min(
         availW / game.cols, availH / game.rows))));
