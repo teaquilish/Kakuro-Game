@@ -19,9 +19,11 @@ manual two-step build is still there, see [Build](#build).
 
 Fill the white cells with digits 1..9 so that every run (a horizontal or
 vertical stretch of white cells behind a clue) adds up to its clue, and no
-digit appears twice in the same run. The clue cell is split by a diagonal:
-the upper-right number is the across clue, the lower-left the down clue.
-The bundled puzzles all have exactly one solution.
+digit appears twice in the same run. The clue cell is split by a diagonal
+from the top-left to the bottom-right corner: the across number sits in the
+top-right corner, the down number in the bottom-left, so the numbers show
+the direction of their run. The bundled puzzles all have exactly one
+solution.
 
 ## Play
 
@@ -31,16 +33,22 @@ unless you pass `--no-browser`):
     ./build/kakuro --web web --puzzles puzzles
 
 - **Mouse / touch**: click a cell, type with the keyboard or tap the
-  on-screen number pad. The runs panel lists every digit combination for
-  the selected cell's runs and strikes out the ones that no longer fit.
+  on-screen number pad. The runs panel explains each run in plain words
+  ("These 3 cells must add up to 20. These groups still fit:"), lists every
+  digit combination and strikes out the ones that no longer fit, and counts
+  the groups that still fit for a human ("All 4 groups still fit", "Only
+  one group fits — that is your move").
 - **Keyboard**: `1`..`9` enter digits, arrows move the selection,
   `Backspace` clears, `N` toggles pencil notes, `H` asks for a hint,
   `Ctrl+Z` / `Ctrl+Y` undo and redo, `Esc` closes the win banner.
 - **Helpers**: hint in three levels (where to look → why → the digit),
   position check (still solvable? dead end? which cells?), solve /
   step-by-step solve with plain-language explanations, automatic pencil
-  notes. A red run explains itself in the runs panel; hints and mistakes
-  are counted and shown in the win message.
+  notes. Messages name cells relative to their clue ("the cell right of
+  the 20", "the cell below the 20") instead of raw coordinates, and Step
+  by step keeps the More menu open while you step. A red run explains
+  itself in the runs panel; hints and mistakes are counted and shown in
+  the win message.
 - **Settings** (the sliders button in the top bar): theme, what happens
   after you type a digit (Classic, Notes, or Lazy — Lazy fills the
   digits that are now forced, and one undo reverts them all), and Try
@@ -48,7 +56,8 @@ unless you pass `--no-browser`):
   or *Discard* decides the fate of. The two play settings are
   remembered between games.
 - **New puzzles**: the *New puzzle* window lists the bundled puzzles and
-  generates brand-new ones of any size (4×4..16×16) and difficulty —
+  generates brand-new ones of the difficulty you choose — sizes from 4×4
+  up to what that difficulty can deliver (easy 6×6, medium 7×7, hard 9×9) —
   with visible progress and a cancel button while it generates.
 - **Import**: *More → Import puzzle…* plays a puzzle of your own: the
   window shows the text format, reports the parser's error when the
