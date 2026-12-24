@@ -47,11 +47,11 @@
   --on-accent: #FFFFFF;
   --accent-soft: #EEF0FE;
   --accent-soft-text: #4338CA;
-  --sel: #FFE08A;
+  --sel: #E4E2FB;
   --sel-digit: #1E2130;
-  /* Navy reads on the yellow selection and on the light pink mistake tint. */
-  --sel-ring: #1E2130;
-  --run-hl: #FFF6D6;
+  /* The indigo ring reads on the selection tint and on the mistake tint. */
+  --sel-ring: #4F46E5;
+  --run-hl: #EEF0F6;
   --done-bg: #E3F6E8;
   --done-text: #1B5E3A;
   --done-solid: #15803D;
@@ -100,14 +100,12 @@
   --on-accent: #FFFFFF;
   --accent-soft: #262347;
   --accent-soft-text: #B4B0FB;
-  --sel: #FFE08A;
-  --sel-digit: #1E2130;
-  /* Correction to the doc: an ink ring (#1E2130) is invisible on the dark
-     mistake tint (#421A24). A light ring reads on the mistake tint and on
-     dark cells; on the yellow selected background the background itself is
-     the signal, so selected+mistake shows both signs in both themes. */
-  --sel-ring: #FFE08A;
-  --run-hl: #2E2812;
+  --sel: #2A2750;
+  --sel-digit: #F2F3F7;
+  /* The indigo ring reads on the selection tint, on the dark cells and on
+     the mistake tint (spec/03 §2.3). */
+  --sel-ring: #8B85F6;
+  --run-hl: #2A2E3E;
   --done-bg: #17301F;
   --done-text: #D9F5E3;
   --done-solid: #2FBF71;
@@ -487,11 +485,11 @@ main {
 .cell.white.done .digit { color: var(--done-text); }
 
 /* 3. Helper-filled tint (the digit sign comes after the selection below, so
-   a selected helper cell keeps its blue digit on the yellow). */
+   a selected helper cell keeps its blue digit on the selection tint). */
 .cell.white.helper { background: var(--helper-bg); }
 
-/* 4. Selected: yellow is where you are; the 2 px inset ring is the shape
-   sign. On the yellow background the background itself is the signal. */
+/* 4. Selected: soft indigo tint is where you are; the 2 px inset ring and
+   its shape are the sign beyond colour. */
 .cell.white.sel {
   background: var(--sel);
   box-shadow: inset 0 0 0 2px var(--sel-ring);
