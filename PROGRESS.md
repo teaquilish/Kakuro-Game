@@ -173,7 +173,8 @@ item is genuinely good. Items 3-6 expect 3-6 rounds.
   accept loop joins and erases done workers; catch `std::system_error`
   when starting a thread, close that connection and keep serving.
   Test: thousands of requests, stored worker count stays small.
-- [ ] 2. Check position blames correct digits. Compare entered digits
+- [x] 2. Check position blames correct digits — done, see "Item 2
+  result" below. Compare entered digits
   with the unique solution (`wrongDigitsVs()`); for multi-solution
   puzzles keep a search but stop once the board is solvable. Level 2
   points at a small area (the runs with wrong digits), not every cell.
@@ -249,10 +250,44 @@ Current item: 2.
      from our data; trimming is platform-specific and would not change
      anything a player sees. Left alone on purpose.
 
+## Item 2 result: check position no longer blames correct digits
+- Measurement before the fix: with one wrong digit and five correct ones
+  the level-3 blame search named the wrong digit plus three correct ones.
+  Cause: the search blanked a digit, kept it blanked and re-solved; once
+  the probe was solvable it stayed solvable, so every later entered digit
+  was blamed too.
+- Fix in `helpers.cpp::checkPosition`: for a puzzle with exactly one
+  solution (every bundled and generated puzzle), the dead-end branch now
+  compares entered digits with the solution via `wrongDigitsVs()`. For a
+  puzzle with several solutions the blank-one-and-resolve search stays
+  but stops at the first digit whose removal makes the board solvable.
+  Level 2 now highlights the runs that hold the wrong digits (a small
+  area, no cell names); level 3 names the wrong cells; level 1 unchanged.
+- Tests: `testCheckBlamesOnlyWrongDigit` (wrong digit at the first /
+  middle / last white cell of a bundled easy puzzle, among correct ones:
+  level 3 names exactly it, level 2 area equals exactly its runs, level 1
+  names nothing) and `testCheckBlamesTwoWrongDigits` (both named, area =
+  both runs). test_helpers now 128 checks, 0 failures; ctest 12/12.
+- Player-eye pass through the real HTTP layer (welcome.kakuro, one wrong
+  digit at (2,2) among six correct): level 1 plain dead end; level 2
+  "…The highlighted runs hold the problem." with a 5-cell area instead
+  of all 7 entered cells; level 3 "These digits are wrong: (2,2)." only.
+  The 3 worst things left:
+  1. The level-2 area is the union of both runs of a wrong cell, so on a
+     9-cell run it can be ~17 cells. Still an area, not the whole board;
+     narrowing it further would need per-run contradiction analysis that
+     the unique-solution comparison already makes unnecessary.
+  2. On a multi-solution puzzle the fallback still highlights every
+     entered cell when no single digit is clearly wrong (rare; bundled
+     and generated puzzles are unique, so players almost never see it).
+  3. The level-3 list names cells in scan order; for many wrong digits
+     the message gets long. Acceptable: it is the "which cells" answer.
+
 ## Next step
-- Item 2: write a test that shows check position blaming correct digits
-  (one wrong digit among correct ones, before/between/after; two wrong),
-  then fix `checkPosition()` to compare against the unique solution.
+- Item 3: measure the white share of bundled puzzles and of each
+  generation stage, find why patterns shrink, and rework the generator
+  to reach >=50% white with white in the first/last playable rows and
+  columns and mostly 2..5 runs.
 
 ## Hotfix after the first real user report: blank page
 - Symptom: the user's browser showed a blank (partly restored, stale) tab

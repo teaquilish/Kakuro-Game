@@ -236,8 +236,14 @@ PositionCheckResult checkPosition(const GameState& gs, int level,
       break;  // dead end, handled below
   }
 
-  // Dead end without a visible violation: find which entered digits block
-  // completion by blanking them one at a time and re-solving.
+  // Dead end without a visible violation. Every puzzle we bundle or
+  // generate has exactly one solution, so the honest answer is a
+  // comparison: the entered digits that differ from it. The old search
+  // (blank one digit, keep it blanked, re-solve) blamed every correct
+  // digit after the first wrong one, because once the probe was solvable
+  // it stayed solvable. A puzzle with several solutions has no such
+  // truth; there we keep a search but stop as soon as the board can be
+  // completed again.
   result.verdict = PositionVerdict::DeadEnd;
   result.message = "Dead end: with the current digits the puzzle cannot be "
                    "completed.";
@@ -246,32 +252,57 @@ PositionCheckResult checkPosition(const GameState& gs, int level,
     const Cell& c = board.cells()[static_cast<size_t>(idx)];
     if (c.kind == CellKind::White && c.digit != 0) entered.push_back(idx);
   }
-  if (level >= 2) result.areaCells = entered;
-  if (level < 3) return result;
-
-  Board probe = board;
-  std::vector<bool> blanked(probe.cells().size(), false);
-  for (int idx : entered) {
-    if (blanked[static_cast<size_t>(idx)]) continue;
-    int r = probe.rowOf(idx);
-    int c = probe.colOf(idx);
-    probe.cell(r, c).digit = 0;
-    auto retry = solveBoard(probe, 100000);
-    if (retry.result != SolveResult::None) {
-      result.wrongCells.push_back(idx);
-      blanked[static_cast<size_t>(idx)] = true;  // keep it blanked for later probes
-    } else {
+  std::vector<int> wrong;
+  auto orig = solveBoard(gs.puzzle(), nodeLimit);
+  if (orig.result == SolveResult::Unique && orig.solution.has_value()) {
+    wrong = wrongDigitsVs(board, *orig.solution);
+  } else {
+    Board probe = board;
+    for (int idx : entered) {
+      int r = probe.rowOf(idx);
+      int c = probe.colOf(idx);
+      probe.cell(r, c).digit = 0;
+      auto retry = solveBoard(probe, 100000);
+      if (retry.result != SolveResult::None) {
+        wrong.push_back(idx);  // without this digit the board completes
+        break;                 // later entered digits are not the cause
+      }
       probe.cell(r, c).digit = board.cells()[static_cast<size_t>(idx)].digit;
     }
   }
-  if (result.wrongCells.empty()) {
+  if (wrong.empty()) {
     result.message +=
         " No single digit is clearly wrong; the mistake involves several "
         "cells in the highlighted area.";
-  } else {
-    result.message += " These cells are likely wrong:";
-    for (int idx : result.wrongCells) result.message += " " + cellName(board, idx);
+    if (level >= 2) result.areaCells = entered;
+    return result;
+  }
+  // Level 2 points at a small area — the runs that hold the wrong
+  // digits — without naming the cells; level 3 names them.
+  if (level >= 2) {
+    std::vector<bool> seenCell(board.cells().size(), false);
+    for (int idx : wrong) {
+      int r = board.rowOf(idx);
+      int c = board.colOf(idx);
+      const int runIdx[2] = {board.acrossRunOf(r, c), board.downRunOf(r, c)};
+      for (int ri : runIdx) {
+        if (ri < 0) continue;
+        for (int cellIdx : runCells(board, ri)) {
+          if (!seenCell[static_cast<size_t>(cellIdx)]) {
+            seenCell[static_cast<size_t>(cellIdx)] = true;
+            result.areaCells.push_back(cellIdx);
+          }
+        }
+      }
+    }
+  }
+  if (level >= 3) {
+    result.wrongCells = wrong;
+    result.message += " These digits are wrong:";
+    for (int idx : wrong) result.message += " " + cellName(board, idx);
     result.message += ".";
+  } else if (level == 2) {
+    result.message += " The highlighted runs hold the problem.";
   }
   return result;
 }

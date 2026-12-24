@@ -75,6 +75,8 @@ target_link_libraries(test_logic PRIVATE kakuro_core)
 add_test(NAME logic COMMAND test_logic)
 
 add_executable(test_helpers tests/test_helpers.cpp)
+target_compile_definitions(test_helpers PRIVATE
+  KAKURO_PUZZLES_DIR="${CMAKE_CURRENT_SOURCE_DIR}/puzzles")
 target_link_libraries(test_helpers PRIVATE kakuro_core)
 add_test(NAME helpers COMMAND test_helpers)
 

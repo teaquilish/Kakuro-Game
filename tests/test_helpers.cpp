@@ -1,11 +1,14 @@
 // Tests for hints, position check, solve, step-by-step solve, auto notes
 // and the difficulty analyzer.
+#include <algorithm>
+#include <fstream>
 #include <string>
 
 #include "core/analyzer.h"
 #include "core/helpers.h"
 #include "core/parser.h"
 #include "core/rules.h"
+#include "core/solver.h"
 #include "test_framework.h"
 
 using kakuro::Board;
@@ -19,6 +22,122 @@ GameState specGame() {
   auto board = kakuro::parsePuzzleText("# 4\\ 3\\\n\\3 . .\n\\4 . .\n", &err);
   if (!board) std::cerr << "parse failed: " << err << "\n";
   return GameState(*board);
+}
+
+// A bundled easy puzzle plus its unique solution, for the blame tests:
+// they need a board big enough to hold wrong digits among correct ones.
+struct RefPuzzle {
+  Board puzzle;
+  Board sol;              // the unique solution
+  std::vector<int> whites;  // white cell indices, scan order
+};
+
+std::string readWholeFile(const std::string& path) {
+  std::ifstream in(path, std::ios::binary);
+  return std::string((std::istreambuf_iterator<char>(in)),
+                     std::istreambuf_iterator<char>());
+}
+
+RefPuzzle loadRefPuzzle(const char* name) {
+  RefPuzzle ref;
+  std::string err;
+  auto parsed = kakuro::parsePuzzleText(
+      readWholeFile(std::string(KAKURO_PUZZLES_DIR) + "/easy/" + name +
+                    ".kakuro"),
+      &err);
+  if (!parsed) {
+    std::cerr << name << ".kakuro parse failed: " << err << "\n";
+    return ref;
+  }
+  ref.puzzle = *parsed;
+  auto outcome = kakuro::solveBoard(ref.puzzle, 1000000);
+  if (outcome.result != kakuro::SolveResult::Unique || !outcome.solution) {
+    std::cerr << name << ".kakuro is not unique\n";
+    return ref;
+  }
+  ref.sol = *outcome.solution;
+  for (int idx = 0; idx < static_cast<int>(ref.sol.cells().size()); ++idx) {
+    if (ref.sol.cells()[static_cast<size_t>(idx)].kind == kakuro::CellKind::White) {
+      ref.whites.push_back(idx);
+    }
+  }
+  return ref;
+}
+
+// The cells of the across and down runs through idx, as a set-friendly
+// sorted vector. Used as the expected level-2 area.
+std::vector<int> runsThrough(const Board& board, int idx) {
+  std::vector<int> out;
+  int r = board.rowOf(idx);
+  int c = board.colOf(idx);
+  const int runIdx[2] = {board.acrossRunOf(r, c), board.downRunOf(r, c)};
+  for (int ri : runIdx) {
+    if (ri < 0) continue;
+    for (int cellIdx : board.runs()[static_cast<size_t>(ri)].cells) {
+      out.push_back(cellIdx);
+    }
+  }
+  std::sort(out.begin(), out.end());
+  out.erase(std::unique(out.begin(), out.end()), out.end());
+  return out;
+}
+
+// Copies the solution, puts `digit` at wrongIdx and blanks one companion
+// cell in each of its runs, so no completed run is wrong. Returns false
+// when that placement does not create a silent dead end (a visible rule
+// fires, or the position could still be completed).
+bool silentDeadEnd(const Board& sol, int wrongIdx, int digit, Board* out) {
+  *out = sol;
+  int r = out->rowOf(wrongIdx);
+  int c = out->colOf(wrongIdx);
+  std::vector<int> blanks;
+  for (int ri : {out->acrossRunOf(r, c), out->downRunOf(r, c)}) {
+    if (ri < 0) return false;
+    int blank = -1;
+    for (int idx : out->runs()[static_cast<size_t>(ri)].cells) {
+      if (idx != wrongIdx) {
+        blank = idx;
+        break;
+      }
+    }
+    if (blank < 0) return false;
+    blanks.push_back(blank);
+  }
+  for (int blank : blanks) {
+    out->cell(out->rowOf(blank), out->colOf(blank)).digit = 0;
+  }
+  out->cell(r, c).digit = digit;
+  for (const kakuro::Run& run : out->runs()) {
+    if (kakuro::runStatusIsBad(kakuro::runStatus(*out, run))) return false;
+  }
+  auto s = kakuro::solveBoard(*out, 200000);
+  return s.result == kakuro::SolveResult::None;
+}
+
+// Builds a GameState from a board of digits on top of the ref puzzle.
+GameState gameStateWith(const RefPuzzle& ref, const Board& digits) {
+  GameState gs(ref.puzzle);
+  for (int idx = 0; idx < static_cast<int>(digits.cells().size()); ++idx) {
+    int d = digits.cells()[static_cast<size_t>(idx)].digit;
+    if (d > 0) {
+      gs.setDigit(digits.rowOf(idx), digits.colOf(idx), d);
+    }
+  }
+  return gs;
+}
+
+// Finds a wrong digit at wrongIdx that makes a silent dead end; returns
+// false when none of 1..9 does.
+bool findSilentDeadEnd(const RefPuzzle& ref, int wrongIdx, Board* out,
+                       int* digitOut) {
+  for (int d = 1; d <= 9; ++d) {
+    if (d == ref.sol.cells()[static_cast<size_t>(wrongIdx)].digit) continue;
+    if (silentDeadEnd(ref.sol, wrongIdx, d, out)) {
+      *digitOut = d;
+      return true;
+    }
+  }
+  return false;
 }
 
 Board grid13() {
@@ -134,6 +253,161 @@ void testCheckDeadEndSilent() {
   if (check.wrongCells.size() == 1) {
     CHECK_EQ(check.wrongCells[0], gs.board().index(1, 2));
   }
+}
+
+// One wrong digit among correct ones, placed before / between / after
+// them: level 3 must name exactly the wrong cell and never a correct one;
+// level 2 must point at the runs around it, not at every entered cell.
+void testCheckBlamesOnlyWrongDigit() {
+  // Use the first bundled easy puzzle where all three placements (first,
+  // middle, last white cell) admit a silent dead end.
+  RefPuzzle ref;
+  int wrongIdx[3] = {-1, -1, -1};
+  Board outs[3];
+  for (const char* name : {"welcome", "garden", "meadow", "stroll",
+                           "sunrise"}) {
+    ref = loadRefPuzzle(name);
+    const int n = static_cast<int>(ref.whites.size());
+    if (n < 8) continue;
+    const int ranks[3] = {0, n / 2, n - 1};
+    bool all = true;
+    for (int w = 0; w < 3; ++w) {
+      int digit = 0;
+      if (!findSilentDeadEnd(ref, ref.whites[static_cast<size_t>(ranks[w])],
+                             &outs[w], &digit)) {
+        all = false;
+        break;
+      }
+      wrongIdx[w] = ref.whites[static_cast<size_t>(ranks[w])];
+    }
+    if (all) break;
+  }
+  CHECK_MSG(wrongIdx[0] >= 0 && wrongIdx[1] >= 0 && wrongIdx[2] >= 0,
+            "no bundled easy puzzle offers all three placements");
+  if (wrongIdx[0] < 0) return;
+  for (int w = 0; w < 3; ++w) {
+    GameState gs = gameStateWith(ref, outs[w]);
+    // The wrong digit really sits before / between / after the correct
+    // ones in scan order.
+    int before = 0, after = 0;
+    for (int idx : ref.whites) {
+      if (idx == wrongIdx[w]) continue;
+      if (idx < wrongIdx[w]) ++before; else ++after;
+    }
+    if (w == 0) CHECK_EQ(before, 0);
+    if (w == 1) CHECK(before > 0 && after > 0);
+    if (w == 2) CHECK_EQ(after, 0);
+
+    auto r3 = kakuro::checkPosition(gs, 3);
+    CHECK_MSG(r3.verdict == PositionVerdict::DeadEnd, r3.message);
+    CHECK_EQ(r3.wrongCells.size(), 1u);
+    if (r3.wrongCells.size() == 1) {
+      CHECK_EQ(r3.wrongCells[0], wrongIdx[w]);
+    }
+    auto r2 = kakuro::checkPosition(gs, 2);
+    CHECK_MSG(r2.verdict == PositionVerdict::DeadEnd, r2.message);
+    std::vector<int> expected = runsThrough(ref.puzzle, wrongIdx[w]);
+    std::vector<int> area = r2.areaCells;
+    std::sort(area.begin(), area.end());
+    CHECK_MSG(area == expected,
+              "level 2 area is not the runs around the wrong cell");
+    auto r1 = kakuro::checkPosition(gs, 1);
+    CHECK(r1.verdict == PositionVerdict::DeadEnd);
+    CHECK(r1.wrongCells.empty());
+  }
+}
+
+// Two wrong digits: both are named, and the area covers their runs.
+// Wrong digits a and b at i1 and i2 (one companion cell of each run
+// blanked, so no completed run is wrong): does that leave a silent dead
+// end? Fills out/d1/d2 when yes.
+bool tryTwoWrong(const RefPuzzle& ref, int i1, int i2, int a, int b,
+                 Board* out, int* d1, int* d2) {
+  Board probe = ref.sol;
+  int r1 = probe.rowOf(i1), c1 = probe.colOf(i1);
+  int r2 = probe.rowOf(i2), c2 = probe.colOf(i2);
+  probe.cell(r1, c1).digit = a;
+  probe.cell(r2, c2).digit = b;
+  std::vector<int> blanks;
+  for (int wi : {i1, i2}) {
+    int r = probe.rowOf(wi), c = probe.colOf(wi);
+    for (int ri : {probe.acrossRunOf(r, c), probe.downRunOf(r, c)}) {
+      if (ri < 0) return false;
+      int blank = -1;
+      for (int idx : probe.runs()[static_cast<size_t>(ri)].cells) {
+        if (idx != i1 && idx != i2) {
+          blank = idx;
+          break;
+        }
+      }
+      if (blank < 0) return false;
+      blanks.push_back(blank);
+    }
+  }
+  std::sort(blanks.begin(), blanks.end());
+  blanks.erase(std::unique(blanks.begin(), blanks.end()), blanks.end());
+  for (int blank : blanks) {
+    probe.cell(probe.rowOf(blank), probe.colOf(blank)).digit = 0;
+  }
+  for (const kakuro::Run& run : probe.runs()) {
+    if (kakuro::runStatusIsBad(kakuro::runStatus(probe, run))) return false;
+  }
+  auto s = kakuro::solveBoard(probe, 200000);
+  if (s.result != kakuro::SolveResult::None) return false;
+  *out = probe;
+  *d1 = a;
+  *d2 = b;
+  return true;
+}
+
+void testCheckBlamesTwoWrongDigits() {
+  // Same selection: the first bundled easy puzzle big enough for two
+  // wrong digits that still leave a silent dead end.
+  RefPuzzle ref;
+  Board out;
+  int d1 = 0, d2 = 0;
+  int i1 = -1, i2 = -1;
+  bool built = false;
+  for (const char* name : {"welcome", "garden", "meadow", "stroll",
+                           "sunrise"}) {
+    ref = loadRefPuzzle(name);
+    const int n = static_cast<int>(ref.whites.size());
+    if (n < 10) continue;
+    i1 = ref.whites[1];
+    i2 = ref.whites[n - 2];
+    built = false;
+    for (int a = 1; a <= 9 && !built; ++a) {
+      if (a == ref.sol.cells()[static_cast<size_t>(i1)].digit) continue;
+      for (int b = 1; b <= 9 && !built; ++b) {
+        if (b == ref.sol.cells()[static_cast<size_t>(i2)].digit) continue;
+        built = tryTwoWrong(ref, i1, i2, a, b, &out, &d1, &d2);
+      }
+    }
+    if (built) break;
+  }
+  CHECK_MSG(built, "no two-wrong silent dead end on the bundled easy puzzles");
+  if (!built) return;
+  GameState gs = gameStateWith(ref, out);
+  auto r3 = kakuro::checkPosition(gs, 3);
+  CHECK_MSG(r3.verdict == PositionVerdict::DeadEnd, r3.message);
+  std::vector<int> expect = {i1, i2};
+  std::sort(expect.begin(), expect.end());
+  std::vector<int> got = r3.wrongCells;
+  std::sort(got.begin(), got.end());
+  CHECK_MSG(got == expect, "wrong cells named were not exactly the two wrong");
+  auto r2 = kakuro::checkPosition(gs, 2);
+  std::vector<int> expected;
+  for (int wi : {i1, i2}) {
+    for (int cellIdx : runsThrough(ref.puzzle, wi)) {
+      expected.push_back(cellIdx);
+    }
+  }
+  std::sort(expected.begin(), expected.end());
+  expected.erase(std::unique(expected.begin(), expected.end()), expected.end());
+  std::vector<int> area = r2.areaCells;
+  std::sort(area.begin(), area.end());
+  CHECK_MSG(area == expected, "level 2 area is not the runs of both");
+  CHECK(d1 > 0 && d2 > 0);
 }
 
 void testCheckUncertain() {
@@ -297,6 +571,8 @@ int main() {
   RUN_TEST(testCheckSolvable);
   RUN_TEST(testCheckDeadEndVisible);
   RUN_TEST(testCheckDeadEndSilent);
+  RUN_TEST(testCheckBlamesOnlyWrongDigit);
+  RUN_TEST(testCheckBlamesTwoWrongDigits);
   RUN_TEST(testCheckUncertain);
   RUN_TEST(testCheckIgnoresNotes);
   RUN_TEST(testFillSolution);
