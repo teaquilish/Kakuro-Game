@@ -411,7 +411,7 @@ main {
   position: absolute;
   inset: 0;
   background: linear-gradient(
-      to bottom right,
+      to top right,
       transparent calc(50% - 1px),
       var(--clue-line) calc(50% - 1px),
       var(--clue-line) calc(50% + 1px),
@@ -1194,7 +1194,7 @@ input[type="checkbox"] { accent-color: var(--accent); }
   #grid .cell.clue { background: #fff; border-radius: 0; }
   #grid .cell.clue::before {
     background: linear-gradient(
-        to bottom right,
+        to top right,
         transparent calc(50% - 0.75px),
         #444 calc(50% - 0.75px),
         #444 calc(50% + 0.75px),
