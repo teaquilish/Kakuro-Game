@@ -79,6 +79,12 @@ class GameApi {
   HttpResponse handleCheck(const json::Value& body);
   HttpResponse handleSolve(const json::Value& body);
   HttpResponse handlePause(const json::Value& body);
+  // Item 6: the assist setting and Try mode. Both are settings, so both
+  // survive loading another puzzle; the save file carries them too.
+  HttpResponse handleAssist(const json::Value& body);
+  HttpResponse handleTry(const json::Value& body);
+  HttpResponse handleKeep();
+  HttpResponse handleDiscard();
   HttpResponse dispatchLocked(const HttpRequest& req);  // mu_ held
   HttpResponse handleGenerate(const json::Value& body);
   HttpResponse handleGenerateCancel(const json::Value& body);
@@ -116,6 +122,10 @@ class GameApi {
   std::string savePath_;
   std::chrono::steady_clock::time_point lastTick_;
   bool paused_ = false;  // set by the page when the tab is hidden
+  // The two play settings (item 6), remembered between games. A restored
+  // save adopts them; a freshly loaded puzzle gets them applied.
+  AssistMode assistMode_ = AssistMode::Classic;
+  bool trySetting_ = false;
 
   // Generation: one job at a time. genMu_ guards gen_; the worker never
   // holds both mutexes at once, so no lock order can deadlock.

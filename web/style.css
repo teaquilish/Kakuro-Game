@@ -284,6 +284,22 @@ main {
 
 .cell.helper .digit { color: var(--helper-digit); }
 
+/* A Try-mode guess: not committed yet. The dashed underline says so
+   without relying on colour (a mistake's solid underline wins over it). */
+.cell.guess .digit {
+  text-decoration: underline;
+  text-decoration-style: dashed;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 3px;
+}
+
+/* Try mode on: the pad says so — every digit typed becomes a guess. */
+#numpad.try {
+  outline: 2px dashed var(--cell-border);
+  outline-offset: 4px;
+  border-radius: 12px;
+}
+
 /* A mistake never relies on color alone: the digit is underlined and
    the cell turns light red. Three classes so it wins over the run
    highlight too. */
@@ -435,6 +451,22 @@ main {
 
 #tools-row button { min-height: 38px; font-size: 13.5px; padding: 6px 4px; }
 
+/* Try mode: a quiet line above the pad while the mode is on. */
+#try-note {
+  font-size: 12.5px;
+  color: var(--text-quiet);
+  text-align: center;
+}
+
+/* Try mode: the fate of the guesses, shown while any guess exists. */
+#guess-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+
+#guess-row button { min-height: 38px; font-size: 13.5px; }
+
 #main-row {
   display: grid;
   grid-template-columns: 1.4fr 1fr;
@@ -491,6 +523,37 @@ dialog::backdrop { background: rgba(27, 30, 54, 0.45); }
 
 dialog h2 { margin: 0 0 12px; font-size: 18px; }
 dialog h3 { margin: 16px 0 8px; font-size: 14px; color: var(--text-quiet); }
+
+/* The settings window: three quiet groups, each with a plain-language
+   label. Radios and the checkbox keep their native look — readable and
+   familiar beats fancy here. */
+.set-group {
+  border: 1px solid var(--cell-border);
+  border-radius: 10px;
+  margin: 0 0 12px;
+  padding: 8px 12px 10px;
+}
+
+.set-group legend {
+  color: var(--text-quiet);
+  font-size: 12.5px;
+  padding: 0 6px;
+}
+
+.set-row { display: flex; gap: 14px; }
+
+.set-option {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  margin: 6px 0;
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.set-option input { margin-top: 3px; }
+
+.set-close { text-align: right; margin-top: 4px; }
 
 #np-generate {
   display: grid;
@@ -610,7 +673,7 @@ dialog h3 { margin: 16px 0 8px; font-size: 14px; color: var(--text-quiet); }
 
   #topbar { padding: 6px 10px; min-height: 46px; }
   #btn-new-puzzle { min-height: 44px; }
-  #btn-theme { min-width: 44px; min-height: 44px; }
+  #btn-settings { min-width: 44px; min-height: 44px; }
 
   #rail {
     width: 100%;
@@ -637,13 +700,15 @@ dialog h3 { margin: 16px 0 8px; font-size: 14px; color: var(--text-quiet); }
   #runs-info.open { display: block; }
 
   /* Thumb reach: the pad lives at the bottom. Hint/Check and the tools
-     row stay in between. */
+     row stay in between; the guesses' fate sits just above the pad. */
   #check-followups { grid-column: 1 / -1; grid-row: 3; }
   #main-row { grid-column: 1 / -1; grid-row: 4; }
   #tools-row { grid-column: 1 / -1; grid-row: 5; }
-  #numpad { grid-column: 1 / -1; grid-row: 6; }
+  #try-note { grid-column: 1 / -1; grid-row: 6; }
+  #guess-row { grid-column: 1 / -1; grid-row: 7; }
+  #numpad { grid-column: 1 / -1; grid-row: 8; }
 
-  #tools-row button, #main-row button { min-height: 44px; }
+  #tools-row button, #main-row button, #guess-row button { min-height: 44px; }
   #message-area { min-height: 48px; }
   /* With More at the top of the rail, its menu opens downward. */
   #more-menu { bottom: auto; top: calc(100% + 6px); }

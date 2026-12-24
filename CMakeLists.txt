@@ -21,6 +21,7 @@ add_library(kakuro_core
   src/core/parser.cpp
   src/core/combinations.cpp
   src/core/rules.cpp
+  src/core/assist.cpp
   src/core/solver.cpp
   src/core/gamestate.cpp
   src/core/logic.cpp
@@ -71,6 +72,10 @@ add_test(NAME solver COMMAND test_solver)
 add_executable(test_gamestate tests/test_gamestate.cpp)
 target_link_libraries(test_gamestate PRIVATE kakuro_core)
 add_test(NAME gamestate COMMAND test_gamestate)
+
+add_executable(test_assist tests/test_assist.cpp)
+target_link_libraries(test_assist PRIVATE kakuro_core)
+add_test(NAME assist COMMAND test_assist)
 
 add_executable(test_logic tests/test_logic.cpp)
 target_link_libraries(test_logic PRIVATE kakuro_core)

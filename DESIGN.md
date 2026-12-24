@@ -61,8 +61,12 @@ the number pad behaves like the keyboard. Everything reachable by keyboard alone
 | `GET /api/puzzles` | list of bundled puzzles (id, difficulty) |
 | `POST /api/load` | `{id}` load a bundled puzzle |
 | `POST /api/new` | `{difficulty}` random bundled puzzle of that difficulty |
-| `POST /api/digit` | `{row, col, digit}` enter/clear (0 = clear) |
+| `POST /api/digit` | `{row, col, digit}` enter/clear (0 = clear); in Try mode the digit is a guess. The reply carries `filledCells`: the move's cells in order (typed first, then any Lazy batch) so the page can stagger them |
 | `POST /api/notes` | `{row, col, digit}` toggle note, or `{row, col, clearNotes}` |
+| `POST /api/assist` | `{mode: "classic" \| "notes" \| "lazy"}` what happens after a typed digit; remembered between games |
+| `POST /api/try` | `{on: bool}` Try mode on/off; off waits until pending guesses are resolved |
+| `POST /api/keep` | keep the pending guesses as the player's own digits |
+| `POST /api/discard` | drop the pending guesses; the board goes back exactly |
 | `POST /api/undo` / `POST /api/redo` | history |
 | `POST /api/restart` | restart current puzzle |
 | `POST /api/hint` | `{level: 1..3}` |

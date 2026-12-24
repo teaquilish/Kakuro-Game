@@ -176,6 +176,9 @@ void GameApi::runGenerateJob(unsigned long long id, int size,
     // The finished puzzle becomes the current game right away.
     std::lock_guard<std::mutex> lock(mu_);
     game_ = GameState(std::move(out.puzzle));
+    // The play settings (item 6) carry over to the new puzzle.
+    game_->setAssistMode(assistMode_);
+    game_->setTryMode(trySetting_);
     currentId_ = "generated/" + std::to_string(id);
     currentDifficulty_ = difficultyName(target);
     lastTick_ = std::chrono::steady_clock::now();

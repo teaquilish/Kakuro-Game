@@ -102,6 +102,7 @@ const Grid = (() => {
 
   function update(game, view) {
     lastGame = game;
+    const stagger = (view && view.stagger) || [];
     if (!game) {
       builtKey = "";
       cellEls = [];
@@ -141,17 +142,25 @@ const Grid = (() => {
       if (digitEl.textContent !== text && text !== "" &&
           prevDigits[idx] !== c.digit) {
         // A quick pop when a digit appears (CSS disables it for
-        // reduced motion).
+        // reduced motion). Lazy fills arrive staggered: the typed cell
+        // pops at once, the batch follows a beat later, one cell at a
+        // time — the server sends the move's cells in order.
+        const stIdx = stagger.indexOf(idx);
+        digitEl.style.animationDelay =
+            stIdx > 0 ? Math.min(stIdx, 4) * 70 + "ms" : "";
         digitEl.textContent = text;
         digitEl.classList.remove("pop");
         void digitEl.offsetWidth;  // restart the animation
         digitEl.classList.add("pop");
       } else {
         digitEl.textContent = text;
+        digitEl.style.animationDelay = "";
       }
       prevDigits[idx] = c.digit;
       el.classList.toggle("filled", c.digit > 0);
       el.classList.toggle("helper", c.digit > 0 && c.helper === 1);
+      // A Try-mode guess looks different: dashed underline (CSS).
+      el.classList.toggle("guess", c.digit > 0 && c.try === 1);
       const noteEls = el.querySelectorAll(".note");
       for (let d = 1; d <= 9; ++d) {
         noteEls[d - 1].classList.toggle("on", (c.notes & (1 << (d - 1))) !== 0);

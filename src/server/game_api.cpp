@@ -32,7 +32,8 @@ bool isPostEndpoint(const std::string& path) {
          path == "/api/undo" || path == "/api/redo" ||
          path == "/api/restart" || path == "/api/hint" ||
          path == "/api/check" || path == "/api/solve" ||
-         path == "/api/pause";
+         path == "/api/pause" || path == "/api/assist" ||
+         path == "/api/try" || path == "/api/keep" || path == "/api/discard";
 }
 
 }  // namespace
@@ -57,6 +58,10 @@ void GameApi::restoreSavedGame() {
   std::string err;
   auto gs = GameState::deserialize(data, &err);
   if (!gs.has_value()) return;
+  // The save carries the two play settings; adopt them so a restart of
+  // the program keeps the way the player likes to play.
+  assistMode_ = gs->assistMode();
+  trySetting_ = gs->tryMode();
   game_ = std::move(*gs);
   currentId_ = "saved";
   currentDifficulty_ = "";
@@ -113,6 +118,10 @@ std::string GameApi::pageData() const {
     feasible.set(difficultyName(d), num(maxFeasibleSize(d)));
   }
   v.set("feasibleMax", feasible);
+  // The two play settings (item 6), so the settings window shows the
+  // right state on the first paint even before any state arrives.
+  v.set("assist", str(assistModeName(assistMode_)));
+  v.set("tryMode", yes(trySetting_));
   // The running generation job (if any) rides along, so a page reload
   // shows the progress bar on the first paint instead of after a fetch.
   v.set("gen", genJobValue());
@@ -232,6 +241,10 @@ HttpResponse GameApi::dispatchLocked(const HttpRequest& req) {
   if (path == "/api/check") return handleCheck(body);
   if (path == "/api/solve") return handleSolve(body);
   if (path == "/api/pause") return handlePause(body);
+  if (path == "/api/assist") return handleAssist(body);
+  if (path == "/api/try") return handleTry(body);
+  if (path == "/api/keep") return handleKeep();
+  if (path == "/api/discard") return handleDiscard();
   return jsonReply(404, errorJson("unknown endpoint"));
 }
 
@@ -254,6 +267,9 @@ HttpResponse GameApi::loadById(const std::string& id) {
                                       " is broken: " + parseError));
     }
     game_ = GameState(std::move(*board));
+    // The play settings survive the change of puzzle (item 6).
+    game_->setAssistMode(assistMode_);
+    game_->setTryMode(trySetting_);
     currentId_ = info.id;
     currentDifficulty_ = info.difficulty;
     return stateResponse();
@@ -316,6 +332,25 @@ HttpResponse GameApi::handleDigit(const json::Value& body) {
   if (digit < 0 || digit > 9) {
     return jsonReply(400, errorJson("digit must be 0 (clear) or 1..9"));
   }
+  const int idx = row * board.cols() + col;
+  if (game_->tryMode()) {
+    // Try mode: a typed digit is a guess, not a committed move. It does
+    // not count as a mistake and triggers no assist; Erase (0) drops the
+    // guess on that cell, or clears a committed digit when there is none.
+    if (digit == 0) {
+      if (game_->tryFlags()[static_cast<size_t>(idx)] != 0) {
+        game_->clearGuessAt(row, col);
+      } else {
+        game_->setDigit(row, col, 0);
+      }
+    } else if (!game_->setTryDigit(row, col, digit)) {
+      return jsonReply(400, errorJson("could not change that cell"));
+    }
+    json::Value out = json::Value::makeObject();
+    out.set("ok", yes(true));
+    out.set("state", stateValue());
+    return jsonReply(200, out);
+  }
   if (!game_->setDigit(row, col, digit)) {
     // False only when nothing would change; that is a harmless no-op.
     const Cell& cell = board.cell(row, col);
@@ -325,7 +360,6 @@ HttpResponse GameApi::handleDigit(const json::Value& body) {
   }
   if (digit > 0) {
     // A digit entry that turns any of its runs red counts as a mistake.
-    const int idx = row * board.cols() + col;
     for (const Run& run : board.runs()) {
       const bool inRun =
           std::find(run.cells.begin(), run.cells.end(), idx) != run.cells.end();
@@ -335,7 +369,14 @@ HttpResponse GameApi::handleDigit(const json::Value& body) {
       }
     }
   }
-  return stateResponse();
+  // filledCells: the cells that received a new digit in this move, in
+  // move order — the player's cell first, then any Lazy batch. The page
+  // staggers the helper fills with it.
+  json::Value out = json::Value::makeObject();
+  out.set("ok", yes(true));
+  out.set("filledCells", intArray(game_->lastFilledCells()));
+  out.set("state", stateValue());
+  return jsonReply(200, out);
 }
 
 HttpResponse GameApi::handleNotes(const json::Value& body) {
@@ -431,6 +472,12 @@ HttpResponse GameApi::handleHint(const json::Value& body) {
   if (!game_.has_value()) {
     return jsonReply(404, errorJson("no puzzle loaded"));
   }
+  if (game_->hasGuesses()) {
+    // A hint fill is a committed digit; guesses must be resolved first
+    // so "Discard restores the board exactly" stays true.
+    return jsonReply(400, errorJsonWithState(
+        "Keep or discard your guesses first (Try mode).", stateValue()));
+  }
   int level = 0;
   std::string err;
   if (!getIntField(body, "level", &level, &err)) {
@@ -486,6 +533,10 @@ HttpResponse GameApi::handleSolve(const json::Value& body) {
   if (!game_.has_value()) {
     return jsonReply(404, errorJson("no puzzle loaded"));
   }
+  if (game_->hasGuesses()) {
+    return jsonReply(400, errorJsonWithState(
+        "Keep or discard your guesses first (Try mode).", stateValue()));
+  }
   const json::Value* mode = body.find("mode");
   if (mode == nullptr || mode->type != json::Type::String) {
     return jsonReply(400, errorJson("missing field \"mode\" (\"fill\" or \"step\")"));
@@ -531,6 +582,75 @@ HttpResponse GameApi::handlePause(const json::Value& body) {
   json::Value out = json::Value::makeObject();
   out.set("ok", yes(true));
   out.set("paused", yes(paused_));
+  out.set("state", stateValue());
+  return jsonReply(200, out);
+}
+
+// --- item 6: the assist setting and Try mode --------------------------------
+
+HttpResponse GameApi::handleAssist(const json::Value& body) {
+  const json::Value* m = body.find("mode");
+  if (m == nullptr || m->type != json::Type::String) {
+    return jsonReply(400, errorJson("missing field \"mode\" (classic, notes or lazy)"));
+  }
+  AssistMode mode = AssistMode::Classic;
+  if (!parseAssistMode(m->asString(), &mode)) {
+    return jsonReply(400, errorJson("mode must be classic, notes or lazy"));
+  }
+  assistMode_ = mode;
+  if (game_.has_value()) game_->setAssistMode(mode);
+  json::Value out = json::Value::makeObject();
+  out.set("ok", yes(true));
+  out.set("mode", str(assistModeName(mode)));
+  out.set("state", stateValue());
+  return jsonReply(200, out);
+}
+
+HttpResponse GameApi::handleTry(const json::Value& body) {
+  const json::Value* p = body.find("on");
+  if (p == nullptr || p->type != json::Type::Bool) {
+    return jsonReply(400, errorJson("missing field \"on\" (bool)"));
+  }
+  const bool on = p->asBool();
+  if (!on && game_.has_value() && game_->hasGuesses()) {
+    // Guesses in limbo would confuse the next game; resolve them first.
+    return jsonReply(400, errorJsonWithState(
+        "Keep or discard your guesses before turning Try mode off.",
+        stateValue()));
+  }
+  trySetting_ = on;
+  if (game_.has_value()) game_->setTryMode(on);
+  json::Value out = json::Value::makeObject();
+  out.set("ok", yes(true));
+  out.set("on", yes(on));
+  out.set("state", stateValue());
+  return jsonReply(200, out);
+}
+
+HttpResponse GameApi::handleKeep() {
+  if (!game_.has_value()) {
+    return jsonReply(404, errorJson("no puzzle loaded"));
+  }
+  const bool any = game_->keepGuesses();
+  json::Value out = json::Value::makeObject();
+  out.set("ok", yes(true));
+  out.set("kept", yes(any));
+  out.set("message", str(any ? "Guesses kept as your digits."
+                             : "No guesses to keep."));
+  out.set("state", stateValue());
+  return jsonReply(200, out);
+}
+
+HttpResponse GameApi::handleDiscard() {
+  if (!game_.has_value()) {
+    return jsonReply(404, errorJson("no puzzle loaded"));
+  }
+  const bool any = game_->discardGuesses();
+  json::Value out = json::Value::makeObject();
+  out.set("ok", yes(true));
+  out.set("discarded", yes(any));
+  out.set("message", str(any ? "Guesses discarded; the board is as it was."
+                             : "No guesses to discard."));
   out.set("state", stateValue());
   return jsonReply(200, out);
 }

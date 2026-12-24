@@ -8,6 +8,7 @@
 #include <string>
 #include <vector>
 
+#include "core/assist.h"
 #include "core/board.h"
 
 namespace kakuro {
@@ -77,6 +78,40 @@ class GameState {
   // like Board::cells(); the page tints those digits differently.
   const std::vector<uint8_t>& helperFlags() const { return helper_; }
 
+  // --- assist setting (item 6) -------------------------------------------
+  // What happens right after the player types a digit: Classic does
+  // nothing, Notes fills the possible digits as pencil notes, Lazy also
+  // fills the digits that are now forced. The extra changes join the
+  // digit's own move, so one Undo reverts the lot. The server remembers
+  // the setting between games; the save file carries it too.
+  AssistMode assistMode() const { return assistMode_; }
+  void setAssistMode(AssistMode mode) { assistMode_ = mode; }
+
+  // --- Try mode (item 6): guesses the player can Keep or Discard -----
+  // While try mode is on, typed digits are guesses: they look different
+  // and a guess remembers the cell's previous digit and notes, so
+  // Discard restores the board exactly. Guesses are not undo moves;
+  // Keep and Discard apply to every guess at once.
+  bool tryMode() const { return tryMode_; }
+  void setTryMode(bool on) { tryMode_ = on; }
+  bool setTryDigit(int r, int c, int digit);
+  // Drops the single guess on that cell (restores what was there).
+  bool clearGuessAt(int r, int c);
+  bool keepGuesses();
+  bool discardGuesses();
+  bool hasGuesses() const;
+  const std::vector<uint8_t>& tryFlags() const { return try_; }
+
+  // Flat indices of the cells that received a new digit in the most
+  // recent move, in move order (the page staggers Lazy fills with it).
+  // Empty when there is no move yet.
+  std::vector<int> lastFilledCells() const;
+
+  // True when the winning move included a Lazy batch fill; the win
+  // message says so. beginLazyBatch marks the batch that follows.
+  bool winUsedLazy() const { return winUsedLazy_; }
+  void beginLazyBatch() { lazyPending_ = true; }
+
   // --- session score ---
   // Counters for the win message. A mistake is a digit entry that makes
   // one of its runs invalid (the red flag); a hint is any successful
@@ -109,6 +144,18 @@ class GameState {
   long long hintsUsed_ = 0;
   bool revealed_ = false;
   std::vector<uint8_t> helper_;
+  // Try mode: the mode flag, per-cell guess flags and the snapshot each
+  // guess took of the cell's previous digit and notes.
+  bool tryMode_ = false;
+  std::vector<uint8_t> try_;
+  struct TrySnap {
+    int digit = 0;
+    uint16_t notes = 0;
+  };
+  std::vector<TrySnap> trySnap_;
+  AssistMode assistMode_ = AssistMode::Classic;
+  bool winUsedLazy_ = false;
+  bool lazyPending_ = false;
 };
 
 }  // namespace kakuro

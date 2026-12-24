@@ -14,6 +14,8 @@
   let winOverlayShown = false;
   let lastPuzzleId = null;  // restored from sessionStorage at startup
   let hintLevel = 1;        // one Hint button cycles 1 -> 2 -> 3 -> 1
+  let assistMode = "classic"; // the assist setting, mirrored from the server
+  let tryOn = false;          // Try mode, mirrored from the server state
 
   // --- server communication ---------------------------------------------------
 
@@ -49,11 +51,13 @@
   }
 
   // Performs one action; returns the server data, or null when offline.
+  // Every action renders right away: the board never waits for the poll.
   async function act(path, body) {
     try {
       const { data } = await postJSON(path, body);
       setOnline(true);
       if (data.state !== undefined) applyState(data.state);
+      render();
       return data;
     } catch (e) {
       setOnline(false);
@@ -76,6 +80,9 @@
       winOverlayShown = false;
       return;
     }
+    // The two play settings ride along with every state (item 6).
+    if (typeof game.assist === "string") assistMode = game.assist;
+    if (typeof game.tryMode === "boolean") tryOn = game.tryMode;
     if (game.puzzle.id !== lastPuzzleId) {
       // A different puzzle: forget selection, win card and hint cycle.
       lastPuzzleId = game.puzzle.id;
@@ -137,12 +144,13 @@
     return false;
   }
 
-  function render() {
-    Grid.update(game, { selected, notesMode });
+  function render(stagger) {
+    Grid.update(game, { selected, notesMode, stagger: stagger || [] });
     UI.updatePanel(game, selected);
     UI.updateTimer(game);
     UI.updateButtons(game, notesMode, selected);
     UI.setPuzzleTitle(game);
+    UI.syncSettings(assistMode, tryOn);
   }
 
   // --- actions -------------------------------------------------------------------
@@ -158,15 +166,42 @@
   async function enterDigit(d) {
     if (!game || !requireSelection()) return;
     const { r, c } = selected;
-    const data = notesMode
-        ? await act("/api/notes", { row: r, col: c, digit: d })
-        : await act("/api/digit", { row: r, col: c, digit: d });
-    if (data && !data.ok) UI.setStatus(data.error || "That did not work.");
-    if (data && data.ok && !notesMode) {
-      // A fresh position: the hint cycle starts over.
-      hintLevel = 1;
-      updateHintTitle();
+    if (notesMode) {
+      const data = await act("/api/notes", { row: r, col: c, digit: d });
+      if (data && !data.ok) UI.setStatus(data.error || "That did not work.");
+      return;
     }
+    // Digit entry goes the long way round: the response carries the
+    // move's cells (filledCells, typed cell first) so the page can
+    // stagger a Lazy batch behind the typed digit.
+    let data;
+    try {
+      const res = await postJSON("/api/digit", { row: r, col: c, digit: d });
+      setOnline(true);
+      data = res.data;
+      if (data.state !== undefined) applyState(data.state);
+      render(data.filledCells || []);
+    } catch (e) {
+      setOnline(false);
+      UI.setStatus("The Kakuro program is not answering.");
+      return;
+    }
+    if (!data.ok) {
+      UI.setStatus(data.error || "That did not work.");
+      return;
+    }
+    // Lazy brought extra cells with it: say so, and say Undo covers
+    // them all, so the batch never feels like a mystery.
+    const filled = data.filledCells || [];
+    if (filled.length > 1) {
+      const extra = filled.length - 1;
+      UI.setStatus("Lazy filled " + extra +
+          (extra === 1 ? " more cell" : " more cells") +
+          " — one Undo brings them all back.");
+    }
+    // A fresh position: the hint cycle starts over.
+    hintLevel = 1;
+    updateHintTitle();
   }
 
   async function clearCell() {
@@ -189,6 +224,39 @@
     render();
   }
 
+  // --- Try mode and the assist setting (item 6) -------------------------------
+
+  async function doKeep() {
+    const data = await act("/api/keep");
+    if (data && data.ok) UI.log(data.message || "Guesses kept.", "info");
+  }
+
+  async function doDiscard() {
+    const data = await act("/api/discard");
+    if (data && data.ok) UI.log(data.message || "Guesses discarded.", "info");
+  }
+
+  async function setAssistMode(mode) {
+    const data = await act("/api/assist", { mode });
+    if (!data) return;
+    if (!data.ok) {
+      UI.setStatus(data.error || "Could not change the assist mode.");
+      return;
+    }
+    UI.setStatus("Assist: " + (data.mode || mode) + ".");
+  }
+
+  async function setTryMode(on) {
+    const data = await act("/api/try", { on });
+    if (!data) return;
+    if (!data.ok) {
+      UI.setStatus(data.error || "Could not change Try mode.");
+      return;
+    }
+    UI.setStatus(on ? "Try mode on: digits you type are guesses."
+                    : "Try mode off.");
+  }
+
   async function doUndo() {
     const data = await act("/api/undo");
     if (data && !data.ok) UI.setStatus(data.error || "Nothing to undo.");
@@ -201,7 +269,8 @@
 
   async function doRestart() {
     const ok = await UI.confirmDialog(
-        "Restart this puzzle? Digits, notes and the timer are cleared.");
+        "Restart this puzzle? Digits, notes, guesses and the timer are " +
+        "cleared.");
     if (!ok) return;
     const data = await act("/api/restart");
     if (data && data.ok) {
@@ -545,7 +614,22 @@
   refreshSizeOptions();
   updateHintTitle();
 
-  wire("btn-theme", UI.toggleTheme);
+  wire("btn-settings", UI.openSettings);
+  wire("btn-keep", doKeep);
+  wire("btn-discard", doDiscard);
+  // The settings window: theme applies at once; the two play settings
+  // go to the server, which remembers them between games.
+  $("settings-dialog").addEventListener("change", (e) => {
+    const t = e.target;
+    if (t.name === "set-theme") {
+      UI.setThemeChoice(t.value);
+      render();
+    } else if (t.name === "set-assist") {
+      setAssistMode(t.value);
+    } else if (t.id === "set-try-on") {
+      setTryMode(t.checked);
+    }
+  });
   wire("btn-new-puzzle", UI.openNewPuzzle);
   wire("btn-generate", startGenerate);
   wire("btn-gen-cancel", cancelGenerate);
@@ -605,6 +689,9 @@
       refreshSizeOptions();
     }
     if (initial.state) applyState(initial.state);
+    // With no game yet, the embedded settings still show in the window.
+    if (typeof initial.assist === "string") assistMode = initial.assist;
+    if (typeof initial.tryMode === "boolean") tryOn = initial.tryMode;
     // A job may still run on the server after a page reload; the server
     // embeds it, so the progress shows on the first paint.
     if (initial.gen && initial.gen.phase === "running") {
@@ -617,12 +704,14 @@
   render();
 
   // ?new=1 opens the new-puzzle window on load (handy for screenshots
-  // and for links that want to offer a fresh game). ?reduce=1 skips
-  // animations, the same way prefers-reduced-motion does — used when
-  // inspecting screenshots headlessly, where animations do not run.
+  // and for links that want to offer a fresh game). ?settings=1 opens
+  // the settings window. ?reduce=1 skips animations, the same way
+  // prefers-reduced-motion does — used when inspecting screenshots
+  // headlessly, where animations do not run.
   try {
     const q = new URLSearchParams(location.search);
     if (q.has("new")) UI.openNewPuzzle();
+    if (q.has("settings")) UI.openSettings();
     if (q.has("reduce")) document.documentElement.dataset.reduce = "1";
   } catch (e) { /* ignore */ }
 

@@ -13,19 +13,25 @@ const UI = (() => {
     return window.matchMedia("(prefers-color-scheme: dark)").matches;
   }
 
+  function applyTheme(choice) {
+    // choice: "light" | "dark" | "system"
+    document.documentElement.dataset.theme =
+        choice === "light" || choice === "dark"
+            ? choice
+            : (systemDark() ? "dark" : "light");
+  }
+
   function initTheme() {
     // ?theme=dark|light in the URL overrides for this page load only.
     let forced = "";
     try {
       forced = new URLSearchParams(location.search).get("theme") || "";
     } catch (e) { /* ignore */ }
-    const saved = localStorage.getItem("kakuro-theme");
-    document.documentElement.dataset.theme =
-        forced === "dark" || forced === "light"
-            ? forced
-            : saved === "dark" || saved === "light"
-                ? saved
-                : (systemDark() ? "dark" : "light");
+    if (forced === "dark" || forced === "light") {
+      document.documentElement.dataset.theme = forced;
+    } else {
+      applyTheme(getThemeChoice());
+    }
     // Follow the system while the player has not chosen manually.
     window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", (e) => {
       if (!localStorage.getItem("kakuro-theme")) {
@@ -34,10 +40,19 @@ const UI = (() => {
     });
   }
 
-  function toggleTheme() {
-    const next = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
-    document.documentElement.dataset.theme = next;
-    localStorage.setItem("kakuro-theme", next);
+  function getThemeChoice() {
+    const saved = localStorage.getItem("kakuro-theme");
+    return saved === "light" || saved === "dark" ? saved : "system";
+  }
+
+  function setThemeChoice(choice) {
+    if (choice === "light" || choice === "dark") {
+      localStorage.setItem("kakuro-theme", choice);
+      applyTheme(choice);
+    } else {
+      localStorage.removeItem("kakuro-theme");
+      applyTheme("system");
+    }
   }
 
   // --- timer ------------------------------------------------------------------
@@ -139,6 +154,8 @@ const UI = (() => {
     if (mistakes > 0) {
       score += " · " + mistakes + (mistakes === 1 ? " mistake" : " mistakes");
     }
+    // The win message says when Lazy filled the last cells (item 6).
+    if (game.winUsedLazy) score += " · Lazy filled the last cells";
     $("win-time").textContent =
         "Your time: " + fmtTime(game.winTimeMs) + score;
     const overlay = $("win-overlay");
@@ -243,6 +260,14 @@ const UI = (() => {
     // Active modes are clearly visible.
     $("btn-notes").setAttribute("aria-pressed", notesMode ? "true" : "false");
     $("btn-notes").classList.toggle("active", notesMode);
+    // Try mode: the pad says so, a quiet line explains it, and the
+    // guesses' fate shows while any guess exists.
+    const guesses = has && game.cells.some((c) => c.try === 1);
+    $("numpad").classList.toggle("try", has && game.tryMode === true);
+    $("try-note").hidden = !(has && game.tryMode === true);
+    $("guess-row").hidden = !guesses;
+    $("btn-keep").disabled = !guesses;
+    $("btn-discard").disabled = !guesses;
   }
 
   function setCheckFollowups(showArea, showCells) {
@@ -301,6 +326,34 @@ const UI = (() => {
     }
   }
 
+  // --- the settings window ----------------------------------------------------
+
+  function openSettings() {
+    const dlg = $("settings-dialog");
+    if (!dlg.open) dlg.showModal();
+  }
+
+  function closeSettings() {
+    const dlg = $("settings-dialog");
+    if (dlg.open) dlg.close();
+  }
+
+  // Reflects the current settings in the window's controls. Called on
+  // every render, so a failed server call snaps the control back.
+  function syncSettings(assist, tryOn) {
+    // The server names the modes ("Lazy"); the radios hold the lowercase
+    // values. Compare without case.
+    const want = String(assist || "").toLowerCase();
+    for (const r of document.querySelectorAll('input[name="set-assist"]')) {
+      r.checked = r.value === want;
+    }
+    $("set-try-on").checked = !!tryOn;
+    const theme = getThemeChoice();
+    for (const r of document.querySelectorAll('input[name="set-theme"]')) {
+      r.checked = r.value === theme;
+    }
+  }
+
   // --- confirm dialog -------------------------------------------------------------------
 
   function confirmDialog(text) {
@@ -315,9 +368,10 @@ const UI = (() => {
   }
 
   return {
-    initTheme, toggleTheme, fmtTime, updateTimer, log, clearLog, setStatus,
-    setOffline, showGenProgress, setGenText, hideGenProgress, showWin,
-    hideWin, updatePanel, updateButtons, setCheckFollowups, fillPuzzleList,
-    setPuzzleTitle, openNewPuzzle, closeNewPuzzle, confirmDialog,
+    initTheme, getThemeChoice, setThemeChoice, fmtTime, updateTimer, log,
+    clearLog, setStatus, setOffline, showGenProgress, setGenText,
+    hideGenProgress, showWin, hideWin, updatePanel, updateButtons,
+    setCheckFollowups, fillPuzzleList, setPuzzleTitle, openNewPuzzle,
+    closeNewPuzzle, openSettings, closeSettings, syncSettings, confirmDialog,
   };
 })();

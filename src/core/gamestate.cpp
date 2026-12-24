@@ -17,6 +17,8 @@ GameState::GameState(Board puzzle) : puzzle_(std::move(puzzle)) {
     cell.notes = 0;
   }
   helper_.assign(board_.cells().size(), 0);
+  try_.assign(board_.cells().size(), 0);
+  trySnap_.assign(board_.cells().size(), TrySnap{});
 }
 
 bool GameState::whiteAt(int r, int c) const {
@@ -43,6 +45,49 @@ bool GameState::setDigit(int r, int c, int digit, bool helper) {
   change.oldHelper = helper_[static_cast<size_t>(idx)];
   change.newHelper = newHelper;
   move.changes.push_back(change);
+  // Assist modes act on a digit the player typed — never on a helper
+  // fill, never on a clear, never in try mode. The extra changes join
+  // the same move, so one Undo reverts the lot. They are computed from
+  // the board as it will be after the typed digit; the hidden solution
+  // is never looked at.
+  if (digit > 0 && !helper && !tryMode_ && assistMode_ != AssistMode::Classic) {
+    replayMove(move);  // see the board as it will be (move so far: this digit)
+    if (assistMode_ == AssistMode::Lazy) {
+      for (const ForcedFill& f : forcedFillsAfter(board_, idx)) {
+        const int fr = board_.rowOf(f.cell);
+        const int fc = board_.colOf(f.cell);
+        const Cell& fcell = board_.cell(fr, fc);
+        CellChange fcChange;
+        fcChange.cell = f.cell;
+        fcChange.oldDigit = fcell.digit;
+        fcChange.newDigit = f.digit;
+        fcChange.oldNotes = fcell.notes;
+        fcChange.newNotes = 0;
+        fcChange.oldHelper = helper_[static_cast<size_t>(f.cell)];
+        fcChange.newHelper = 1;  // the page tints helper fills
+        move.changes.push_back(fcChange);
+      }
+      // A Lazy batch that completes the grid: the win message says so.
+      if (move.changes.size() > 1) lazyPending_ = true;
+    } else {  // AssistMode::Notes
+      for (const NoteFill& nf : notesAssistAfter(board_, idx)) {
+        const int nr = board_.rowOf(nf.cell);
+        const int nc = board_.colOf(nf.cell);
+        const Cell& ncell = board_.cell(nr, nc);
+        CellChange ncChange;
+        ncChange.cell = nf.cell;
+        ncChange.oldDigit = ncell.digit;  // 0: notes only on empty cells
+        ncChange.newDigit = 0;
+        ncChange.oldNotes = ncell.notes;
+        ncChange.newNotes = nf.mask;
+        ncChange.oldHelper = helper_[static_cast<size_t>(nf.cell)];
+        ncChange.newHelper = 0;
+        move.changes.push_back(ncChange);
+      }
+    }
+    // No revert needed: applyMove replays the whole move, and the typed
+    // digit is simply set to its new value a second time.
+  }
   return applyMove(std::move(move));
 }
 
@@ -145,7 +190,12 @@ void GameState::restart() {
   mistakes_ = 0;
   hintsUsed_ = 0;
   revealed_ = false;
+  winUsedLazy_ = false;
   std::fill(helper_.begin(), helper_.end(), 0);
+  // A fresh attempt drops every guess; the try-mode switch itself is a
+  // setting, so it survives the restart.
+  std::fill(try_.begin(), try_.end(), 0);
+  std::fill(trySnap_.begin(), trySnap_.end(), TrySnap{});
 }
 
 void GameState::addElapsedMs(long long ms) {
@@ -160,6 +210,88 @@ bool GameState::won() const {
 
 void GameState::recordWinIfNeeded() {
   if (winTimeMs_ == 0 && won()) winTimeMs_ = elapsedMs_;
+  // The winning move included a Lazy batch? The win message says so.
+  if (lazyPending_ && won()) winUsedLazy_ = true;
+  lazyPending_ = false;
+}
+
+// --- Try mode -----------------------------------------------------------
+
+bool GameState::setTryDigit(int r, int c, int digit) {
+  if (!whiteAt(r, c)) return false;
+  if (digit < 1 || digit > 9) return false;
+  const int idx = board_.index(r, c);
+  Cell& cell = board_.cell(r, c);
+  if (try_[static_cast<size_t>(idx)] == 0) {
+    // First guess on this cell: remember what Discard has to restore.
+    trySnap_[static_cast<size_t>(idx)] = TrySnap{cell.digit, cell.notes};
+    try_[static_cast<size_t>(idx)] = 1;
+    cell.digit = digit;
+    cell.notes = 0;
+    return true;
+  }
+  if (cell.digit == digit && cell.notes == 0) return false;  // no change
+  cell.digit = digit;
+  cell.notes = 0;
+  return true;
+}
+
+bool GameState::clearGuessAt(int r, int c) {
+  if (!whiteAt(r, c)) return false;
+  const int idx = board_.index(r, c);
+  if (try_[static_cast<size_t>(idx)] == 0) return false;
+  Cell& cell = board_.cell(r, c);
+  cell.digit = trySnap_[static_cast<size_t>(idx)].digit;
+  cell.notes = trySnap_[static_cast<size_t>(idx)].notes;
+  try_[static_cast<size_t>(idx)] = 0;
+  trySnap_[static_cast<size_t>(idx)] = TrySnap{};
+  return true;
+}
+
+bool GameState::keepGuesses() {
+  bool any = false;
+  for (size_t i = 0; i < try_.size(); ++i) {
+    if (try_[i] != 0) {
+      try_[i] = 0;
+      // A kept guess is the player's own digit now, not a helper fill.
+      helper_[i] = 0;
+      trySnap_[i] = TrySnap{};
+      any = true;
+    }
+  }
+  return any;
+}
+
+bool GameState::discardGuesses() {
+  bool any = false;
+  for (size_t i = 0; i < try_.size(); ++i) {
+    if (try_[i] != 0) {
+      Cell& cell = board_.cell(board_.rowOf(static_cast<int>(i)),
+                               board_.colOf(static_cast<int>(i)));
+      cell.digit = trySnap_[i].digit;
+      cell.notes = trySnap_[i].notes;
+      try_[i] = 0;
+      trySnap_[i] = TrySnap{};
+      any = true;
+    }
+  }
+  return any;
+}
+
+bool GameState::hasGuesses() const {
+  for (uint8_t f : try_) {
+    if (f != 0) return true;
+  }
+  return false;
+}
+
+std::vector<int> GameState::lastFilledCells() const {
+  std::vector<int> out;
+  if (historyPos_ == 0) return out;
+  for (const CellChange& ch : history_[historyPos_ - 1].changes) {
+    if (ch.newDigit > 0 && ch.oldDigit != ch.newDigit) out.push_back(ch.cell);
+  }
+  return out;
 }
 
 std::string GameState::serialize() const {
@@ -169,11 +301,20 @@ std::string GameState::serialize() const {
   out << "ELAPSED " << elapsedMs_ << "\n";
   out << "REVEALED " << (revealed_ ? 1 : 0) << "\n";
   out << "SCORE " << mistakes_ << " " << hintsUsed_ << "\n";
+  out << "TRY " << (tryMode_ ? 1 : 0) << "\n";
+  out << "ASSIST " << assistModeName(assistMode_) << "\n";
   for (int idx = 0; idx < static_cast<int>(board_.cells().size()); ++idx) {
     const Cell& cell = board_.cells()[static_cast<size_t>(idx)];
     if (cell.digit > 0) out << "D " << idx << " " << cell.digit << "\n";
     if (cell.notes != 0) out << "N " << idx << " " << cell.notes << "\n";
     if (helper_[static_cast<size_t>(idx)] != 0) out << "H " << idx << "\n";
+    if (try_[static_cast<size_t>(idx)] != 0) {
+      // Guess line: current digit and notes, plus the snapshot Discard
+      // restores after a refresh.
+      out << "T " << idx << " " << cell.digit << " " << cell.notes << " "
+          << trySnap_[static_cast<size_t>(idx)].digit << " "
+          << trySnap_[static_cast<size_t>(idx)].notes << "\n";
+    }
   }
   return out.str();
 }
@@ -200,6 +341,16 @@ std::optional<GameState> GameState::deserialize(const std::string& data, std::st
   std::vector<std::pair<int, int>> digits;   // (cell, digit)
   std::vector<std::pair<int, int>> notes;    // (cell, mask)
   std::vector<int> helperCells;              // cells filled by a helper
+  int tryMode = 0;
+  struct TryGuess {
+    int cell;
+    int digit;
+    uint16_t notes;
+    int oldDigit;
+    uint16_t oldNotes;
+  };
+  std::vector<TryGuess> guesses;
+  AssistMode assistMode = AssistMode::Classic;
   while (std::getline(in, line)) {
     if (!line.empty() && line.back() == '\r') line.pop_back();
     if (line == "ENDPUZZLE") {
@@ -256,6 +407,31 @@ std::optional<GameState> GameState::deserialize(const std::string& data, std::st
       helperCells.push_back(cell);
       continue;
     }
+    if (line.rfind("TRY ", 0) == 0) {
+      // Older saves lack the line; try mode then starts off.
+      tryMode = std::atoi(line.c_str() + 4);
+      continue;
+    }
+    if (line.rfind("ASSIST ", 0) == 0) {
+      // Older saves lack the line; the assist mode then starts Classic.
+      const std::string name = line.substr(7);
+      if (!parseAssistMode(name, &assistMode)) {
+        return fail("unknown assist mode in save: " + name);
+      }
+      continue;
+    }
+    if (line.rfind("T ", 0) == 0) {
+      int cell = 0, digit = 0, notes = 0, oldDigit = 0, oldNotes = 0;
+      if (std::sscanf(line.c_str(), "T %d %d %d %d %d",
+                      &cell, &digit, &notes, &oldDigit, &oldNotes) != 5) {
+        return fail("malformed T line: " + line);
+      }
+      guesses.emplace_back(TryGuess{cell, digit,
+                                    static_cast<uint16_t>(notes),
+                                    oldDigit,
+                                    static_cast<uint16_t>(oldNotes)});
+      continue;
+    }
     return fail("unknown save line: " + line);
   }
   if (!sawPuzzle) return fail("save file has no PUZZLE section");
@@ -285,6 +461,18 @@ std::optional<GameState> GameState::deserialize(const std::string& data, std::st
       return fail("save refers to cell " + std::to_string(cell) + " which does not exist");
     }
     gs.helper_[static_cast<size_t>(cell)] = 1;
+  }
+  gs.tryMode_ = tryMode != 0;
+  gs.assistMode_ = assistMode;
+  for (const TryGuess& g : guesses) {
+    if (g.cell < 0 || g.cell >= static_cast<int>(gs.tryFlags().size())) {
+      return fail("save refers to cell " + std::to_string(g.cell) + " which does not exist");
+    }
+    Cell& cell = gs.board().cell(gs.board().rowOf(g.cell), gs.board().colOf(g.cell));
+    cell.digit = g.digit;
+    cell.notes = g.notes;
+    gs.try_[static_cast<size_t>(g.cell)] = 1;
+    gs.trySnap_[static_cast<size_t>(g.cell)] = GameState::TrySnap{g.oldDigit, g.oldNotes};
   }
   gs.elapsedMs_ = elapsed;
   gs.revealed_ = revealed != 0;

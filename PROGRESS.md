@@ -203,7 +203,7 @@ item is genuinely good. Items 3-6 expect 3-6 rounds.
   with labels. Screenshots: light+dark at 1366x768, 1920x1080, 390x800
   with empty / half-solved+notes+mistake / new-puzzle window / win;
   inspect every one, fix, repeat.
-- [ ] 6. Lazy mode and Try mode. Assist setting Classic/Notes/Lazy
+- [x] 6. Lazy mode and Try mode. Assist setting Classic/Notes/Lazy
   remembered between games. Lazy: after a player digit, fills cells that
   are now forced (last empty cell of a run; cell with one candidate left
   in its runs), no chain reactions, staggered helper-color fill, one undo
@@ -215,7 +215,7 @@ item is genuinely good. Items 3-6 expect 3-6 rounds.
   error message, solution-count report (none / one / multiple), a short
   format example.
 
-Current item: 5 (round 2 complete). Next: item 6 (Lazy mode + Try mode).
+Current item: 6 (done, two player-eye rounds). Next: item 7 (import window).
 
 ## Item 1 result: server thread reaping
 - Measurement before the fix: 2000 sequential requests grew VmSize from
@@ -517,14 +517,58 @@ Current item: 5 (round 2 complete). Next: item 6 (Lazy mode + Try mode).
   lists Solve/Step/Auto notes/Restart/Print now; the review also wants
   Import there — it joins with the import window in item 7.
 
+## Item 6 result: Lazy mode and Try mode
+- Core rules in `src/core/assist.{h,cpp}`: `forcedFillsAfter` (a cell is
+  forced when exactly one digit can complete all of its runs — the
+  intersection of its across/down candidate sets, same reading as the
+  logic engine) and `notesAssistAfter` (the same masks as pencil notes).
+  A broken run (duplicate digit or sum over the clue) forces and notes
+  nothing; one level only, the fills never look at each other (no chain
+  reactions); the hidden solution is never consulted.
+- `GameState`: in Lazy/Notes mode a typed digit joins its forced fills
+  into ONE move (one undo reverts the lot), fills carry the helper tint;
+  helper fills, clears and Try-mode guesses never trigger the assist.
+  Try mode: guesses are not undo moves; per-cell snapshots (digit+notes)
+  taken at the first guess; `keepGuesses` keeps them as the player's own
+  digits (helper flag cleared), `discardGuesses`/`clearGuessAt` restore
+  the snapshots exactly; undo leaves guesses untouched; restart clears
+  guesses but keeps the Try switch; `winUsedLazy` set when a Lazy batch
+  completes the win. Save format gained `ASSIST <Name>`, `TRY <0|1>` and
+  `T idx digit notes oldDigit oldNotes` lines; older saves load with
+  defaults, a bad assist name is rejected like any bad line.
+- Server: `POST /api/assist`, `/api/try`, `/api/keep`, `/api/discard`;
+  settings live on the server (`assistMode_`, `trySetting_`) so they are
+  remembered between games and survive a reload; state carries `assist`,
+  `tryMode`, `winUsedLazy` and a per-cell `try` flag; the digit reply
+  carries `filledCells` (move order: typed cell first, then the batch);
+  hint/solve and turning Try off wait until pending guesses are resolved;
+  Check and auto notes work inside Try mode.
+- Page: the theme button became a settings button opening one window
+  (theme radios, assist radios, Try checkbox — all synced on every
+  render, so a rejected change snaps back). Try mode: dashed underline
+  on guesses (a sign beyond colour), dashed outline + quiet line above
+  the pad while on, Keep/Discard row while any guess exists. Lazy: the
+  batch fills stagger behind the typed digit (~70 ms apart, helper
+  tint), the message area says "Lazy filled N more cells — one Undo
+  brings them all back", the win card adds "Lazy filled the last cells".
+- Tests: `tests/test_assist.cpp` (7 tests), five new gamestate tests
+  (Lazy/Notes/restart-keeps-settings/try/winUsedLazy/save-load), two new
+  api tests (assist endpoint incl. filledCells + undo; try endpoint incl.
+  blocked hint/solve and keep/discard). ctest 13/13.
+- Player-eye rounds (screenshots in /tmp/opencode/shots_i6): round 1's
+  three worst things were (a) the assist radio never showed the current
+  choice — the server names modes "Lazy" while the radios hold "lazy",
+  (b) with Try on and no guesses yet, nothing on the page said so beyond
+  a cryptic dashed pad outline, (c) after a Lazy batch the player saw
+  digits appear with no explanation and no hint that Undo covers them.
+  Fixed: case-insensitive radio sync, a quiet try-note line above the
+  pad, the Lazy status message. Round 2: dashed guesses and the note
+  read well on desktop and phone; nothing left that would annoy.
+
 ## Next step
-- Item 6: Lazy mode + Try mode. Assist setting Classic/Notes/Lazy
-  remembered between games; Lazy fills only forced cells after a player
-  digit (no chains, one undo reverts all, never touches the hidden
-  solution, win message says Lazy was used); Try mode guesses look
-  different with Keep/Discard (Discard restores board+notes exactly)
-  and Check works inside it. Rules in `src/core` with tests for every
-  rule, undo and mid-play refresh.
+- Item 7: import window — paste puzzle text, show the parser error when
+  the text is wrong, report how many solutions the puzzle has (none /
+  one / multiple) before loading it, and show a short format example.
 
 ## Hotfix after the first real user report: blank page
 - Symptom: the user's browser showed a blank (partly restored, stale) tab

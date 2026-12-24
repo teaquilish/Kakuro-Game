@@ -47,6 +47,7 @@ json::Value GameApi::stateValue() const {
 
   json::Value cells = json::Value::makeArray();
   const std::vector<uint8_t>& helper = gs.helperFlags();
+  const std::vector<uint8_t>& tryFlags = gs.tryFlags();
   for (size_t i = 0; i < board.cells().size(); ++i) {
     const Cell& c = board.cells()[i];
     json::Value v = json::Value::makeObject();
@@ -55,9 +56,12 @@ json::Value GameApi::stateValue() const {
     v.set("clueAcross", num(c.clueAcross));
     v.set("digit", num(c.digit));
     v.set("notes", num(c.notes));
-    // 1 when a helper (hint, solve, step) filled this digit; the page
-    // tints those differently from the player's own.
+    // 1 when a helper (hint, solve, step, Lazy) filled this digit; the
+    // page tints those differently from the player's own.
     v.set("helper", num(helper[i]));
+    // 1 when this digit is a Try-mode guess: it looks different and
+    // Keep/Discard decide its fate.
+    v.set("try", num(tryFlags[i]));
     cells.push(v);
   }
   s.set("cells", cells);
@@ -106,6 +110,10 @@ json::Value GameApi::stateValue() const {
   s.set("canUndo", yes(gs.canUndo()));
   s.set("canRedo", yes(gs.canRedo()));
   s.set("moveCount", num(static_cast<double>(gs.moveCount())));
+  // Item 6: the play settings and the Lazy win note.
+  s.set("assist", str(assistModeName(gs.assistMode())));
+  s.set("tryMode", yes(gs.tryMode()));
+  s.set("winUsedLazy", yes(gs.winUsedLazy()));
 
   json::Value puzzle = json::Value::makeObject();
   puzzle.set("id", str(currentId_));

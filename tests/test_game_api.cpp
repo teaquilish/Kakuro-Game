@@ -518,6 +518,160 @@ void testCheckEndpoint(Fixture& f) {
   CHECK_EQ(postJson(f, "/api/check", R"({"level":9})").status, 400);
 }
 
+void testAssistEndpoint(Fixture& f) {
+  loadSpec(f);
+  // The setting travels: the state carries it, the page embeds it.
+  Result r = postJson(f, "/api/assist", R"({"mode":"lazy"})");
+  CHECK_EQ(r.status, 200);
+  Value v = parseBody(r, "assist");
+  const Value* s = stateOf(v);
+  CHECK(s != nullptr);
+  if (s == nullptr) return;
+  CHECK_EQ(s->find("assist")->asString(), std::string("Lazy"));
+  CHECK(s->find("winUsedLazy") != nullptr);
+  // A typed digit now brings the forced cells with it, in one move.
+  Result d = postJson(f, "/api/digit", R"({"row":1,"col":1,"digit":1})");
+  CHECK_EQ(d.status, 200);
+  Value dv = parseBody(d, "assist digit");
+  const Value* ds = stateOf(dv);
+  CHECK(ds != nullptr);
+  if (ds == nullptr) return;
+  CHECK_EQ(cellDigit(*ds, 1, 2), 2);
+  CHECK_EQ(cellDigit(*ds, 2, 1), 3);
+  const auto& cells = ds->find("cells")->asArray();
+  CHECK_EQ(cells[5].find("helper")->asInt(), 1);  // the fills are tinted
+  CHECK_EQ(cells[7].find("helper")->asInt(), 1);
+  CHECK_EQ(cells[4].find("helper")->asInt(), 0);  // the typed cell is not
+  // filledCells: the move's cells in order — typed first, then the batch.
+  const Value* filled = dv.find("filledCells");
+  CHECK(filled != nullptr);
+  if (filled != nullptr) {
+    CHECK_EQ(filled->asArray().size(), 3u);
+    CHECK_EQ(filled->asArray()[0].asInt(), 4);
+    CHECK_EQ(filled->asArray()[1].asInt(), 5);
+    CHECK_EQ(filled->asArray()[2].asInt(), 7);
+  }
+  // One undo reverts the lot.
+  Result u = postJson(f, "/api/undo", "");
+  CHECK_EQ(u.status, 200);
+  Value uv = parseBody(u, "assist undo");
+  const Value* us = stateOf(uv);
+  CHECK(us != nullptr);
+  if (us == nullptr) return;
+  CHECK_EQ(cellDigit(*us, 1, 1), 0);
+  CHECK_EQ(cellDigit(*us, 1, 2), 0);
+  CHECK_EQ(cellDigit(*us, 2, 1), 0);
+  // Notes mode fills pencil notes instead of digits.
+  CHECK_EQ(postJson(f, "/api/assist", R"({"mode":"notes"})").status, 200);
+  Result n = postJson(f, "/api/digit", R"({"row":1,"col":1,"digit":1})");
+  Value nv = parseBody(n, "assist notes");
+  const Value* ns = stateOf(nv);
+  CHECK(ns != nullptr);
+  if (ns == nullptr) return;
+  CHECK_EQ(cellDigit(*ns, 1, 2), 0);
+  CHECK_EQ(cellNotes(*ns, 1, 2), 1 << 1);  // {2}
+  CHECK_EQ(cellNotes(*ns, 2, 1), 1 << 2);  // {3}
+  // The setting survives the change of puzzle...
+  CHECK_EQ(postJson(f, "/api/assist", R"({"mode":"lazy"})").status, 200);
+  postJson(f, "/api/load", R"({"id": "medium/spec_unique.kakuro"})");
+  Result l = test_client::get(f.port(), "/api/state");
+  Value lv = parseBody(l, "assist load");
+  const Value* ls = stateOf(lv);
+  CHECK(ls != nullptr);
+  if (ls == nullptr) return;
+  CHECK_EQ(ls->find("assist")->asString(), std::string("Lazy"));
+  // ...and the page embeds it for the first paint.
+  Result page = test_client::get(f.port(), "/");
+  CHECK(page.body.find("\"assist\":\"Lazy\"") != std::string::npos);
+  // Bad requests.
+  CHECK_EQ(postJson(f, "/api/assist", R"({"mode":"turbo"})").status, 400);
+  CHECK_EQ(postJson(f, "/api/assist", R"({})").status, 400);
+  // Leave Classic and a fresh spec for the tests that follow.
+  CHECK_EQ(postJson(f, "/api/assist", R"({"mode":"classic"})").status, 200);
+  loadSpec(f);
+}
+
+void testTryModeEndpoint(Fixture& f) {
+  loadSpec(f);
+  // Try mode on: typed digits are guesses.
+  Result r = postJson(f, "/api/try", R"({"on":true})");
+  CHECK_EQ(r.status, 200);
+  Value v = parseBody(r, "try on");
+  const Value* s = stateOf(v);
+  CHECK(s != nullptr);
+  if (s == nullptr) return;
+  CHECK_EQ(s->find("tryMode")->asBool(), true);
+  // A guess does not count as a mistake, even when it breaks a run.
+  Result d = postJson(f, "/api/digit", R"({"row":1,"col":1,"digit":5})");
+  CHECK_EQ(d.status, 200);
+  Value dv = parseBody(d, "try digit");
+  const Value* ds = stateOf(dv);
+  CHECK(ds != nullptr);
+  if (ds == nullptr) return;
+  CHECK_EQ(cellDigit(*ds, 1, 1), 5);
+  CHECK_EQ(ds->find("cells")->asArray()[4].find("try")->asInt(), 1);
+  CHECK_EQ(ds->find("mistakes")->asInt(), 0);
+  // Check works inside try mode...
+  CHECK_EQ(postJson(f, "/api/check", R"({"level":1})").status, 200);
+  // ...but hint and solve wait for the guesses to be resolved.
+  CHECK_EQ(postJson(f, "/api/hint", R"({"level":1})").status, 400);
+  CHECK_EQ(postJson(f, "/api/solve", R"({"mode":"fill"})").status, 400);
+  // Turning try mode off waits too.
+  CHECK_EQ(postJson(f, "/api/try", R"({"on":false})").status, 400);
+  // Discard restores the board exactly.
+  Result disc = postJson(f, "/api/discard", "");
+  CHECK_EQ(disc.status, 200);
+  Value discv = parseBody(disc, "discard");
+  const Value* dsc = stateOf(discv);
+  CHECK(dsc != nullptr);
+  if (dsc == nullptr) return;
+  CHECK_EQ(discv.find("discarded")->asBool(), true);
+  CHECK_EQ(cellDigit(*dsc, 1, 1), 0);
+  CHECK_EQ(dsc->find("cells")->asArray()[4].find("try")->asInt(), 0);
+  // No guesses: nothing to discard, still ok.
+  Result disc2 = postJson(f, "/api/discard", "");
+  Value disc2v = parseBody(disc2, "discard2");
+  CHECK_EQ(disc2v.find("discarded")->asBool(), false);
+  // A guess, kept: it stays as the player's own digit.
+  CHECK_EQ(postJson(f, "/api/digit", R"({"row":1,"col":1,"digit":5})").status,
+           200);
+  Result keep = postJson(f, "/api/keep", "");
+  Value keepv = parseBody(keep, "keep");
+  const Value* kp = stateOf(keepv);
+  CHECK(kp != nullptr);
+  if (kp == nullptr) return;
+  CHECK_EQ(keepv.find("kept")->asBool(), true);
+  CHECK_EQ(cellDigit(*kp, 1, 1), 5);
+  CHECK_EQ(kp->find("cells")->asArray()[4].find("try")->asInt(), 0);
+  // Erase drops a single guess and restores what was there.
+  CHECK_EQ(postJson(f, "/api/digit", R"({"row":1,"col":2,"digit":2})").status,
+           200);  // a guess on (1,2)
+  Result st = test_client::get(f.port(), "/api/state");
+  Value stv = parseBody(st, "state2");
+  const Value* st2 = stateOf(stv);
+  CHECK(st2 != nullptr);
+  if (st2 != nullptr) {
+    CHECK_EQ(st2->find("cells")->asArray()[5].find("try")->asInt(), 1);
+  }
+  CHECK_EQ(postJson(f, "/api/digit", R"({"row":1,"col":2,"digit":0})").status,
+           200);
+  Result er = test_client::get(f.port(), "/api/state");
+  Value ev = parseBody(er, "erase guess");
+  const Value* es = stateOf(ev);
+  CHECK(es != nullptr);
+  if (es != nullptr) CHECK_EQ(cellDigit(*es, 1, 2), 0);
+  // The setting survives the change of puzzle.
+  postJson(f, "/api/load", R"({"id": "medium/spec_unique.kakuro"})");
+  Result l = test_client::get(f.port(), "/api/state");
+  Value lv = parseBody(l, "try load");
+  CHECK_EQ(stateOf(lv)->find("tryMode")->asBool(), true);
+  // Leave Try mode off and a fresh spec for the tests that follow.
+  CHECK_EQ(postJson(f, "/api/try", R"({"on":false})").status, 200);
+  loadSpec(f);
+  Result bad = postJson(f, "/api/try", R"({"on":"yes"})");
+  CHECK_EQ(bad.status, 400);
+}
+
 void testSolveFill(Fixture& f) {
   loadSpec(f);
   postJson(f, "/api/digit", R"({"row":1,"col":1,"digit":2})");  // wrong
@@ -815,6 +969,8 @@ int main() {
     testCheckEndpoint(f);
     testRedRunExplains(f);
     testScoreCounters(f);
+    testAssistEndpoint(f);
+    testTryModeEndpoint(f);
     testSolveFill(f);
     testSolveStep(f);
     testAutoNotesEndpoint(f);
