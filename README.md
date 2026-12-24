@@ -7,6 +7,14 @@ network access, no accounts — build it and play offline.
 
 ![screenshot](screenshot.png)
 
+## Quick start
+
+    ./start.sh
+
+That is the one entry point: it builds the game (incrementally, so later
+runs are instant) and starts the server, which opens your browser. The
+manual two-step build is still there, see [Build](#build).
+
 ## The rules (short version)
 
 Fill the white cells with digits 1..9 so that every run (a horizontal or

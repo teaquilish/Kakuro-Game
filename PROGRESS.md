@@ -146,6 +146,10 @@ All phases done (0-9). Definition of done checked at the bottom.
   (they are exactly the five fixes above); none dropped. ctest 12/12,
   zero warnings.
 
+- Phase 9: `start.sh` — the one entry point the user asked for: it
+  configures+builds incrementally and then execs the server (works from
+  any cwd). README quick-start points at it; the manual cmake steps stay
+  as the documented alternative.
 - Phase 9: README.md (what the game is, screenshot, rules, controls,
   build steps for the tested system, puzzle file format, bundling tool),
   MIT LICENSE (name from git config: teaquilish), screenshot.png.
