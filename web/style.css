@@ -47,11 +47,11 @@
   --on-accent: #FFFFFF;
   --accent-soft: #EEF0FE;
   --accent-soft-text: #4338CA;
-  --sel: #FFE08A;
+  --sel: #E4E2FB;
   --sel-digit: #1E2130;
-  /* Navy reads on the yellow selection and on the light pink mistake tint. */
-  --sel-ring: #1E2130;
-  --run-hl: #FFF6D6;
+  /* The indigo ring reads on the selection tint and on the mistake tint. */
+  --sel-ring: #4F46E5;
+  --run-hl: #EEF0F6;
   --done-bg: #E3F6E8;
   --done-text: #1B5E3A;
   --done-solid: #15803D;
@@ -100,14 +100,12 @@
   --on-accent: #FFFFFF;
   --accent-soft: #262347;
   --accent-soft-text: #B4B0FB;
-  --sel: #FFE08A;
-  --sel-digit: #1E2130;
-  /* Correction to the doc: an ink ring (#1E2130) is invisible on the dark
-     mistake tint (#421A24). A light ring reads on the mistake tint and on
-     dark cells; on the yellow selected background the background itself is
-     the signal, so selected+mistake shows both signs in both themes. */
-  --sel-ring: #FFE08A;
-  --run-hl: #2E2812;
+  --sel: #2A2750;
+  --sel-digit: #F2F3F7;
+  /* The indigo ring reads on the selection tint, on the dark cells and on
+     the mistake tint (spec/03 §2.3). */
+  --sel-ring: #8B85F6;
+  --run-hl: #2A2E3E;
   --done-bg: #17301F;
   --done-text: #D9F5E3;
   --done-solid: #2FBF71;
@@ -348,7 +346,9 @@ main {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 14px;
+  /* 12 px like the rail's internal gap (§4); the message band adds its own
+     4 px, so the tray-to-band sight gap reads 16 px. */
+  gap: 12px;
   min-width: 0;
 }
 
@@ -411,7 +411,7 @@ main {
   position: absolute;
   inset: 0;
   background: linear-gradient(
-      to bottom right,
+      to top right,
       transparent calc(50% - 1px),
       var(--clue-line) calc(50% - 1px),
       var(--clue-line) calc(50% + 1px),
@@ -487,11 +487,11 @@ main {
 .cell.white.done .digit { color: var(--done-text); }
 
 /* 3. Helper-filled tint (the digit sign comes after the selection below, so
-   a selected helper cell keeps its blue digit on the yellow). */
+   a selected helper cell keeps its blue digit on the selection tint). */
 .cell.white.helper { background: var(--helper-bg); }
 
-/* 4. Selected: yellow is where you are; the 2 px inset ring is the shape
-   sign. On the yellow background the background itself is the signal. */
+/* 4. Selected: soft indigo tint is where you are; the 2 px inset ring and
+   its shape are the sign beyond colour. */
 .cell.white.sel {
   background: var(--sel);
   box-shadow: inset 0 0 0 2px var(--sel-ring);
@@ -572,7 +572,7 @@ main {
   display: flex;
   flex-direction: column;
   gap: 4px;
-  padding: 4px 2px;
+  padding: 4px;
 }
 
 .msg {
@@ -595,7 +595,7 @@ main {
 .msg.error::before {
   content: "!";
   font-weight: 700;
-  margin-right: 6px;
+  margin-right: 8px;
 }
 
 .msg.win {
@@ -828,7 +828,7 @@ main {
 #more-menu {
   position: absolute;
   right: 0;
-  bottom: calc(100% + 6px);
+  bottom: calc(100% + 8px);
   width: 100%;
   background: var(--panel);
   border: 1px solid var(--line);
@@ -844,7 +844,7 @@ main {
 #more-menu button {
   justify-content: flex-start;
   min-height: 38px;
-  padding: 0 10px;
+  padding: 0 12px;
   border: none;
   background: transparent;
   border-radius: var(--radius-chip);
@@ -855,7 +855,7 @@ main {
 /* The destructive item: mistake-coloured label + a hairline divider above. */
 #more-menu #btn-restart {
   color: var(--mistake-text);
-  margin-top: 6px;
+  margin-top: 8px;
   border-top: 1px solid var(--line);
 }
 
@@ -903,7 +903,7 @@ dialog h3 {
   border: 1px solid var(--line);
   border-radius: 12px;
   margin: 0 0 12px;
-  padding: 8px 12px 10px;
+  padding: 8px 12px;
 }
 
 .set-group legend {
@@ -912,24 +912,24 @@ dialog h3 {
   font-weight: 650;
   text-transform: uppercase;
   letter-spacing: 0.07em;
-  padding: 0 6px;
+  padding: 0 8px;
 }
 
 input[type="radio"],
 input[type="checkbox"] { accent-color: var(--accent); }
 
-.set-row { display: flex; gap: 14px; }
+.set-row { display: flex; gap: 12px; }
 
 .set-option {
   display: flex;
   gap: 8px;
   align-items: flex-start;
-  margin: 6px 0;
+  margin: 8px 0;
   font-size: 14px;
   cursor: pointer;
 }
 
-.set-option input { margin-top: 3px; }
+.set-option input { margin-top: 4px; }
 
 .set-close { text-align: right; margin-top: 4px; }
 
@@ -947,7 +947,7 @@ input[type="checkbox"] { accent-color: var(--accent); }
   border: 1px solid var(--line);
   border-radius: var(--radius-btn);
   padding: 10px 12px;
-  margin: 0 0 10px;
+  margin: 0 0 8px;
   font-family: var(--mono);
   font-size: 12.5px;
   line-height: 1.45;
@@ -963,7 +963,7 @@ input[type="checkbox"] { accent-color: var(--accent); }
   color: var(--text);
   border: 1px solid var(--line-strong);
   border-radius: var(--radius-btn);
-  padding: 8px 10px;
+  padding: 6px 10px;
   resize: vertical;
 }
 
@@ -983,7 +983,7 @@ input[type="checkbox"] { accent-color: var(--accent); }
   display: flex;
   align-items: center;
   gap: 8px;
-  margin-top: 10px;
+  margin-top: 8px;
 }
 
 .import-actions .grow { flex: 1; }
@@ -993,7 +993,7 @@ input[type="checkbox"] { accent-color: var(--accent); }
 #np-generate {
   display: grid;
   grid-template-columns: auto 1fr;
-  gap: 8px 10px;
+  gap: 8px;
   align-items: center;
 }
 
@@ -1016,8 +1016,8 @@ input[type="checkbox"] { accent-color: var(--accent); }
 #gen-progress {
   display: flex;
   align-items: center;
-  gap: 10px;
-  margin-top: 10px;
+  gap: 8px;
+  margin-top: 8px;
   background: var(--page);
   border-radius: var(--radius-btn);
   padding: 8px 12px;
@@ -1028,7 +1028,9 @@ input[type="checkbox"] { accent-color: var(--accent); }
 #gen-progress span { flex: 1; }
 #gen-progress button { min-height: 36px; padding: 0 12px; font-size: 13px; }
 
-#puzzle-list { display: flex; flex-direction: column; gap: 10px; }
+/* Group gaps (12) stay wider than the chip gaps inside a group (8), so the
+   bundling reads as groups, not one chip cloud. */
+#puzzle-list { display: flex; flex-direction: column; gap: 12px; }
 
 .pl-group h4 {
   margin: 0 0 4px;
@@ -1039,8 +1041,8 @@ input[type="checkbox"] { accent-color: var(--accent); }
   letter-spacing: 0.07em;
 }
 
-.pl-group .pl-items { display: flex; flex-wrap: wrap; gap: 6px; }
-.pl-items button { min-height: 36px; font-size: 13.5px; padding: 0 10px; }
+.pl-group .pl-items { display: flex; flex-wrap: wrap; gap: 8px; }
+.pl-items button { min-height: 36px; font-size: 13.5px; padding: 0 12px; }
 
 /* The puzzle being played: accent-soft + weight 650 (§5.7). */
 .pl-items button[aria-current="true"] {
@@ -1050,9 +1052,9 @@ input[type="checkbox"] { accent-color: var(--accent); }
   font-weight: 650;
 }
 
-#np-close { margin-top: 14px; text-align: right; }
+#np-close { margin-top: 12px; text-align: right; }
 
-#confirm-dialog p { margin: 0 0 14px; font-size: 15px; }
+#confirm-dialog p { margin: 0 0 12px; font-size: 15px; }
 #confirm-dialog form { display: flex; gap: 8px; justify-content: flex-end; }
 
 /* --- the win moment (§5.10) --------------------------------------------------- */
@@ -1081,7 +1083,7 @@ input[type="checkbox"] { accent-color: var(--accent); }
 }
 
 #win-card h2 {
-  margin: 0 0 6px;
+  margin: 0 0 8px;
   font-size: 22px;
   font-weight: 700;
   letter-spacing: -0.01em;
@@ -1098,7 +1100,7 @@ input[type="checkbox"] { accent-color: var(--accent); }
 #win-badge {
   width: 52px;
   height: 52px;
-  margin: 0 auto 10px;
+  margin: 0 auto 12px;
   border-radius: 50%;
   background: var(--done-bg);
   color: var(--done-text);
@@ -1131,7 +1133,7 @@ input[type="checkbox"] { accent-color: var(--accent); }
   main {
     flex-direction: column;
     gap: 8px;
-    padding: 4px 10px 12px;
+    padding: 4px 8px 12px;
   }
 
   #topbar { height: 48px; padding: 0 12px; }
@@ -1184,7 +1186,7 @@ input[type="checkbox"] { accent-color: var(--accent); }
   #message-area { min-height: 56px; }
 
   /* With More at the top of the rail, its menu opens downward. */
-  #more-menu { bottom: auto; top: calc(100% + 6px); }
+  #more-menu { bottom: auto; top: calc(100% + 8px); }
 }
 
 /* --- print (§5.13): a clean puzzle for offline play --------------------------- */
@@ -1213,7 +1215,7 @@ input[type="checkbox"] { accent-color: var(--accent); }
   #grid .cell.clue { background: #fff; border-radius: 0; }
   #grid .cell.clue::before {
     background: linear-gradient(
-        to bottom right,
+        to top right,
         transparent calc(50% - 0.75px),
         #444 calc(50% - 0.75px),
         #444 calc(50% + 0.75px),
