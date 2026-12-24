@@ -608,7 +608,7 @@ Current item: all seven done; finish checklist done (see "Finish" below).
 ## Next step
 - Nothing open: all seven review items and the finish checklist are
   done. The remaining shortcomings are listed in the final report and
-  in "Known problems" above.
+  in "Known problems" above. New play-round notes go to PROBLEMS.md.
 
 ## Hotfix after the first real user report: blank page
 - Symptom: the user's browser showed a blank (partly restored, stale) tab
