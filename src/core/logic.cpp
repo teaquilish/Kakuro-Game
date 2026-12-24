@@ -1,33 +1,13 @@
 #include "core/logic.h"
 
-#include <algorithm>
 #include <sstream>
 
 #include "core/combinations.h"
 #include "core/rules.h"
 
 namespace kakuro {
-
-std::string kakuroRunName(const Board& board, const Run& run) {
-  (void)board;
-  return std::to_string(run.sum) + (run.horizontal ? "-across" : "-down");
-}
-
-std::string kakuroCellName(const Board& board, int idx) {
-  return "(" + std::to_string(board.rowOf(idx) + 1) + "," +
-         std::to_string(board.colOf(idx) + 1) + ")";
-}
-
-std::string kakuroDigitList(uint16_t mask) {
-  std::string out;
-  for (int d : maskToDigits(mask)) {
-    if (!out.empty()) out += ", ";
-    out += std::to_string(d);
-  }
-  return out;
-}
-
 namespace {
+
 uint16_t bitFor(int digit) {
   return static_cast<uint16_t>(1) << (digit - 1);
 }
@@ -40,7 +20,56 @@ bool isEmptyCell(const Board& board, int idx) {
   const Cell& c = board.cells()[static_cast<size_t>(idx)];
   return c.kind == CellKind::White && c.digit == 0;
 }
+// Capitalises the first letter, for descriptions that start a sentence.
+std::string sentenceCase(std::string s) {
+  if (!s.empty() && s[0] >= 'a' && s[0] <= 'z') {
+    s[0] = static_cast<char>(s[0] - 'a' + 'A');
+  }
+  return s;
+}
+
 }  // namespace
+
+std::string kakuroRunName(const Board& board, const Run& run) {
+  (void)board;
+  return std::to_string(run.sum) + (run.horizontal ? "-across" : "-down");
+}
+
+std::string kakuroCellName(const Board& board, int idx) {
+  // Clue-relative description, preferring the across run; every white
+  // cell of a built board has both runs. The first cell of a run is named
+  // by the direction its clue leads (across runs go right of the clue,
+  // down runs below it); later cells count their position from the clue.
+  int r = board.rowOf(idx);
+  int c = board.colOf(idx);
+  int ar = board.acrossRunOf(r, c);
+  int dr = board.downRunOf(r, c);
+  int chosen = (ar >= 0) ? ar : dr;
+  if (chosen < 0) return "this cell";
+  const Run& run = board.runs()[static_cast<size_t>(chosen)];
+  for (size_t i = 0; i < run.cells.size(); ++i) {
+    if (run.cells[i] != idx) continue;
+    if (i == 0) {
+      return "the cell " + std::string(run.horizontal ? "right of" : "below") +
+             " the " + std::to_string(run.sum);
+    }
+    int pos = static_cast<int>(i) + 1;
+    std::string ord = (pos == 2)   ? "2nd"
+                      : (pos == 3) ? "3rd"
+                                   : std::to_string(pos) + "th";
+    return "the " + ord + " cell of the " + kakuroRunName(board, run);
+  }
+  return "this cell";  // unreachable: idx is a cell of the chosen run
+}
+
+std::string kakuroDigitList(uint16_t mask) {
+  std::string out;
+  for (int d : maskToDigits(mask)) {
+    if (!out.empty()) out += ", ";
+    out += std::to_string(d);
+  }
+  return out;
+}
 
 std::vector<uint16_t> baseCandidates(const Board& board) {
   size_t n = board.cells().size();
@@ -106,17 +135,17 @@ bool LogicEngine::broken(std::string* why) const {
     RunStatus s = runStatus(board_, run);
     if (s == RunStatus::Duplicate) {
       if (why) *why = "The " + kakuroRunName(board_, run) +
-                      " run has the same digit twice.";
+                      " has the same digit twice.";
       return true;
     }
     if (s == RunStatus::SumTooLarge) {
       if (why) *why = "The digits entered in the " + kakuroRunName(board_, run) +
-                      " run already add up to more than " + std::to_string(run.sum) + ".";
+                      " already add up to more than " + std::to_string(run.sum) + ".";
       return true;
     }
     if (s == RunStatus::WrongSum) {
       if (why) *why = "The " + kakuroRunName(board_, run) +
-                      " run is full but its digits do not add up to " +
+                      " is full but its digits do not add up to " +
                       std::to_string(run.sum) + ".";
       return true;
     }
@@ -125,7 +154,7 @@ bool LogicEngine::broken(std::string* why) const {
     for (int idx = 0; idx < static_cast<int>(board_.cells().size()); ++idx) {
       if (isEmptyCell(board_, idx) && cand_[static_cast<size_t>(idx)] == 0) {
         if (why) {
-          *why = "Cell " + kakuroCellName(board_, idx) +
+          *why = sentenceCase(kakuroCellName(board_, idx)) +
                  " has no possible digit left with the current entries.";
         }
         return true;
@@ -143,7 +172,7 @@ bool LogicEngine::broken(std::string* why) const {
     if (validMasks(ri).empty()) {
       if (why) {
         *why = "The " + kakuroRunName(board_, run) +
-               " run cannot be completed with the current digits.";
+               " cannot be completed with the current digits.";
       }
       return true;
     }
@@ -204,17 +233,26 @@ std::optional<LogicStep> LogicEngine::trySingleCandidate() {
     int quoted = step.runIndex;
     int other = (quoted == ar) ? dr : ar;
     auto quotedMasks = (quoted == ar) ? masksA : masksD;
-    const Run& qrun = board_.runs()[static_cast<size_t>(quoted)];
+    auto otherMasks = (quoted == ar) ? masksD : masksA;
     if (quotedMasks.size() == 1) {
-      reason << "The " << runName(quoted) << " run of " << qrun.cells.size()
-             << " cells can only be " << digitList(quotedMasks[0]) << ". ";
+      reason << "The " << runName(quoted) << " can only be "
+             << digitList(quotedMasks[0]) << ". ";
+      reason << sentenceCase(cellName(idx)) << " is one of them; ";
+      if (otherMasks.size() == 1) {
+        reason << "the " << runName(other) << " can only be "
+               << digitList(otherMasks[0]) << ", and ";
+      }
+      reason << digit << " is the only digit left for it, so it is " << digit
+             << ".";
     } else {
-      reason << "The " << runName(quoted) << " run of " << qrun.cells.size()
-             << " cells allows " << quotedMasks.size() << " combinations. ";
+      // The quoted run is the more constrained one, so the other one has
+      // at least as many combinations.
+      reason << "The " << runName(quoted) << " allows " << quotedMasks.size()
+             << " combinations and the " << runName(other) << " "
+             << otherMasks.size() << ". ";
+      reason << sentenceCase(cellName(idx)) << " sits in both; " << digit
+             << " is the only digit left for it, so it is " << digit << ".";
     }
-    reason << "Cell " << cellName(idx) << " is in this run and in the "
-           << runName(other) << " run; " << digit << " is the only digit left "
-           << "for it, so it is " << digit << ".";
     step.reason = reason.str();
     return step;
   }
@@ -249,116 +287,10 @@ std::optional<LogicStep> LogicEngine::tryUniqueCombination() {
     step.cells = empty;
     step.combinationMask = mask;
     std::ostringstream reason;
-    reason << "The " << runName(ri) << " run of " << run.cells.size()
-           << " cells can only be " << digitList(mask) << ", so its empty cells "
-           << "can only hold those digits.";
+    reason << "The " << runName(ri) << " can only be " << digitList(mask)
+           << ", so its empty cells must hold exactly those digits.";
     step.reason = reason.str();
     return step;
-  }
-  return std::nullopt;
-}
-
-std::optional<LogicStep> LogicEngine::tryHiddenSingle() {
-  for (int ri = 0; ri < static_cast<int>(board_.runs().size()); ++ri) {
-    const Run& run = board_.runs()[static_cast<size_t>(ri)];
-    auto masks = validMasks(ri);
-    if (masks.size() < 2) continue;  // unique combination handled above
-    uint16_t common = masks[0];
-    for (uint16_t m : masks) common = static_cast<uint16_t>(common & m);
-    if (common == 0) continue;
-    for (int d : maskToDigits(common)) {
-      uint16_t bit = bitFor(d);
-      std::vector<int> holders;
-      for (int idx : run.cells) {
-        if (!isEmptyCell(board_, idx)) continue;
-        if (cand_[static_cast<size_t>(idx)] & bit) holders.push_back(idx);
-      }
-      if (holders.size() != 1) continue;
-      LogicStep step;
-      step.kind = LogicStepKind::ForcedDigit;
-      step.technique = 2;
-      step.cell = holders[0];
-      step.digit = d;
-      step.cells = {holders[0]};
-      step.runIndex = ri;
-      std::ostringstream reason;
-      reason << "Every combination of the " << runName(ri) << " run includes " << d
-             << ", and " << cellName(holders[0]) << " is the only cell there that "
-             << "can take it, so it is " << d << ".";
-      step.reason = reason.str();
-      return step;
-    }
-  }
-  return std::nullopt;
-}
-
-std::optional<LogicStep> LogicEngine::tryNakedSubset() {
-  for (int ri = 0; ri < static_cast<int>(board_.runs().size()); ++ri) {
-    const Run& run = board_.runs()[static_cast<size_t>(ri)];
-    std::vector<int> empty;
-    for (int idx : run.cells) {
-      if (isEmptyCell(board_, idx)) empty.push_back(idx);
-    }
-    if (empty.size() < 2) continue;
-
-    // Every group of 2 or 3 empty cells (all combinations, not just
-    // neighbouring ones; a run holds at most 9 cells).
-    std::vector<std::vector<int>> groups;
-    for (size_t i = 0; i < empty.size(); ++i) {
-      for (size_t j = i + 1; j < empty.size(); ++j) {
-        groups.push_back({empty[i], empty[j]});
-        for (size_t k = j + 1; k < empty.size(); ++k) {
-          groups.push_back({empty[i], empty[j], empty[k]});
-        }
-      }
-    }
-
-    for (const std::vector<int>& group : groups) {
-      // The group holds exactly `group.size()` digits between them when
-      // every candidate set fits inside their union and the union has that
-      // many digits. Those digits are then locked to the group (naked
-      // pair / triple) and ruled out for the run's other cells.
-      uint16_t unionMask = 0;
-      bool fits = true;
-      for (int idx : group) {
-        uint16_t cand = cand_[static_cast<size_t>(idx)];
-        if (maskPopcount(cand) > static_cast<int>(group.size())) {
-          fits = false;
-          break;
-        }
-        unionMask = static_cast<uint16_t>(unionMask | cand);
-      }
-      if (!fits || maskPopcount(unionMask) != static_cast<int>(group.size())) {
-        continue;
-      }
-      std::vector<int> ruled;
-      for (int idx : empty) {
-        bool inGroup = std::find(group.begin(), group.end(), idx) != group.end();
-        if (!inGroup && (cand_[static_cast<size_t>(idx)] & unionMask) != 0) {
-          ruled.push_back(idx);
-        }
-      }
-      if (ruled.empty()) continue;
-
-      LogicStep step;
-      step.kind = LogicStepKind::RuledOutDigit;
-      step.technique = 3;
-      step.runIndex = ri;
-      step.cells = group;
-      for (int idx : ruled) step.cells.push_back(idx);
-      step.ruledCells = ruled;
-      step.ruledDigits = maskToDigits(unionMask);
-      std::ostringstream reason;
-      reason << "In the " << runName(ri) << " run, cells ";
-      for (size_t j = 0; j < group.size(); ++j) {
-        if (j > 0) reason << (j + 1 == group.size() ? " and " : ", ");
-        reason << cellName(group[j]);
-      }
-      reason << " can only hold " << digitList(unionMask) << " between them, so no "
-             << "other cell in the run can be " << digitList(unionMask) << ".";
-      step.reason = reason.str();
-      return step;
-    }
   }
   return std::nullopt;
 }

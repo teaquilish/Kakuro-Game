@@ -1,7 +1,8 @@
-// Techniques 4 and 5 of the logic engine, kept in their own file so
-// logic.cpp stays small. Both only ever rule digits out (or force the
-// last arrangement of a run); the cheap techniques 1-3 keep firing on
-// the narrowed candidates afterwards.
+// Techniques 2 to 5 of the logic engine, kept in their own file so
+// logic.cpp stays small. They find hidden singles, naked subsets, run
+// arrangements and overlapping-sum comparisons; the cheap technique 1
+// keeps firing on the narrowed candidates afterwards.
+#include <algorithm>
 #include <functional>
 #include <sstream>
 #include <vector>
@@ -46,6 +47,33 @@ bool avoidsDigit(const std::vector<std::vector<uint16_t>>& bySum, int s,
   return false;
 }
 
+// Clue-relative description of idx inside `run`: the first cell is named
+// by the direction its clue leads (across runs go right of the clue, down
+// runs below it); later cells count their position from the clue ("2nd",
+// "3rd", ...).
+std::string cellNameInRun(const Board& board, const Run& run, int idx) {
+  for (size_t i = 0; i < run.cells.size(); ++i) {
+    if (run.cells[i] != idx) continue;
+    if (i == 0) {
+      return "the cell " + std::string(run.horizontal ? "right of" : "below") +
+             " the " + std::to_string(run.sum);
+    }
+    int pos = static_cast<int>(i) + 1;
+    std::string ord = (pos == 2)   ? "2nd"
+                      : (pos == 3) ? "3rd"
+                                   : std::to_string(pos) + "th";
+    return "the " + ord + " cell of the " + kakuroRunName(board, run);
+  }
+  return "this cell";  // callers only pass cells of the run
+}
+// Capitalises the first letter, for descriptions that start a sentence.
+std::string sentenceCase(std::string s) {
+  if (!s.empty() && s[0] >= 'a' && s[0] <= 'z') {
+    s[0] = static_cast<char>(s[0] - 'a' + 'A');
+  }
+  return s;
+}
+
 }  // namespace
 
 bool LogicEngine::placeable(const std::vector<int>& cells,
@@ -65,6 +93,114 @@ bool LogicEngine::placeable(const std::vector<int>& cells,
     return false;
   };
   return rec(0);
+}
+
+std::optional<LogicStep> LogicEngine::tryHiddenSingle() {
+  for (int ri = 0; ri < static_cast<int>(board_.runs().size()); ++ri) {
+    const Run& run = board_.runs()[static_cast<size_t>(ri)];
+    auto masks = validMasks(ri);
+    if (masks.size() < 2) continue;  // unique combination handled above
+    uint16_t common = masks[0];
+    for (uint16_t m : masks) common = static_cast<uint16_t>(common & m);
+    if (common == 0) continue;
+    for (int d : maskToDigits(common)) {
+      uint16_t bit = bitFor(d);
+      std::vector<int> holders;
+      for (int idx : run.cells) {
+        if (!isEmptyCell(board_, idx)) continue;
+        if (cand_[static_cast<size_t>(idx)] & bit) holders.push_back(idx);
+      }
+      if (holders.size() != 1) continue;
+      LogicStep step;
+      step.kind = LogicStepKind::ForcedDigit;
+      step.technique = 2;
+      step.cell = holders[0];
+      step.digit = d;
+      step.cells = {holders[0]};
+      step.runIndex = ri;
+      std::ostringstream reason;
+      reason << "Every combination of the " << runName(ri) << " includes " << d
+             << ", and " << cellNameInRun(board_, run, holders[0])
+             << " is the only cell there that can take it, so it is " << d
+             << ".";
+      step.reason = reason.str();
+      return step;
+    }
+  }
+  return std::nullopt;
+}
+
+std::optional<LogicStep> LogicEngine::tryNakedSubset() {
+  for (int ri = 0; ri < static_cast<int>(board_.runs().size()); ++ri) {
+    const Run& run = board_.runs()[static_cast<size_t>(ri)];
+    std::vector<int> empty;
+    for (int idx : run.cells) {
+      if (isEmptyCell(board_, idx)) empty.push_back(idx);
+    }
+    if (empty.size() < 2) continue;
+
+    // Every group of 2 or 3 empty cells (all combinations, not just
+    // neighbouring ones; a run holds at most 9 cells).
+    std::vector<std::vector<int>> groups;
+    for (size_t i = 0; i < empty.size(); ++i) {
+      for (size_t j = i + 1; j < empty.size(); ++j) {
+        groups.push_back({empty[i], empty[j]});
+        for (size_t k = j + 1; k < empty.size(); ++k) {
+          groups.push_back({empty[i], empty[j], empty[k]});
+        }
+      }
+    }
+
+    for (const std::vector<int>& group : groups) {
+      // The group holds exactly `group.size()` digits between them when
+      // every candidate set fits inside their union and the union has that
+      // many digits. Those digits are then locked to the group (naked
+      // pair / triple) and ruled out for the run's other cells.
+      uint16_t unionMask = 0;
+      bool fits = true;
+      for (int idx : group) {
+        uint16_t cand = cand_[static_cast<size_t>(idx)];
+        if (maskPopcount(cand) > static_cast<int>(group.size())) {
+          fits = false;
+          break;
+        }
+        unionMask = static_cast<uint16_t>(unionMask | cand);
+      }
+      if (!fits || maskPopcount(unionMask) != static_cast<int>(group.size())) {
+        continue;
+      }
+      std::vector<int> ruled;
+      for (int idx : empty) {
+        bool inGroup = std::find(group.begin(), group.end(), idx) != group.end();
+        if (!inGroup && (cand_[static_cast<size_t>(idx)] & unionMask) != 0) {
+          ruled.push_back(idx);
+        }
+      }
+      if (ruled.empty()) continue;
+
+      LogicStep step;
+      step.kind = LogicStepKind::RuledOutDigit;
+      step.technique = 3;
+      step.runIndex = ri;
+      step.cells = group;
+      for (int idx : ruled) step.cells.push_back(idx);
+      step.ruledCells = ruled;
+      step.ruledDigits = maskToDigits(unionMask);
+      std::ostringstream reason;
+      for (size_t j = 0; j < group.size(); ++j) {
+        if (j > 0) reason << (j + 1 == group.size() ? " and " : ", ");
+        std::string name = cellNameInRun(board_, run, group[j]);
+        reason << (j == 0 ? sentenceCase(name) : name);
+      }
+      reason << " can only be " << digitList(unionMask)
+             << "; together they must hold exactly those digits, so no "
+             << "other cell of the " << runName(ri) << " can be "
+             << digitList(unionMask) << ".";
+      step.reason = reason.str();
+      return step;
+    }
+  }
+  return std::nullopt;
 }
 
 std::optional<LogicStep> LogicEngine::tryRunArrangement() {
@@ -98,11 +234,10 @@ std::optional<LogicStep> LogicEngine::tryRunArrangement() {
       step.cells = empty;
       step.combinationMask = alive[0];
       std::ostringstream reason;
-      reason << "The " << runName(ri) << " run of " << run.cells.size()
-             << " cells has " << masks.size()
+      reason << "The " << runName(ri) << " has " << masks.size()
              << " ways of adding up, but only " << digitList(alive[0])
              << " fits the digits its cells can still hold, so the empty "
-                "cells can only hold those digits.";
+                "cells must hold exactly those digits.";
       step.reason = reason.str();
       return step;
     }
@@ -134,14 +269,14 @@ std::optional<LogicStep> LogicEngine::tryRunArrangement() {
       step.cells = {cell};
       step.ruledCells = {cell};
       step.ruledDigits = ruled;
+      const std::string desc = cellNameInRun(board_, run, cell);
       std::ostringstream reason;
-      reason << "The " << runName(ri) << " run of " << run.cells.size()
-             << " cells has " << masks.size() << " ways of adding up and "
-             << alive.size() << " of them fit the digits its cells can "
-                "still hold. None of those places "
-             << digitList(bitsFor(ruled)) << " in " << cellName(cell)
-             << ", so " << cellName(cell) << " cannot be "
-             << digitList(bitsFor(ruled)) << ".";
+      reason << "The " << runName(ri) << " has " << masks.size()
+             << " ways of adding up and " << alive.size()
+             << " of them fit the digits its cells can still hold. None "
+                "of those places "
+             << digitList(bitsFor(ruled)) << " in " << desc << ", so "
+             << desc << " cannot be " << digitList(bitsFor(ruled)) << ".";
       step.reason = reason.str();
       return step;
     }
@@ -169,6 +304,9 @@ std::optional<LogicStep> LogicEngine::tryOverlapSumComparison() {
         }
       }
       if (shared != 1) continue;
+      // The crossing cell belongs to both runs; describe it via its
+      // across run (the pair's message names both, across first).
+      const std::string crossDesc = kakuroCellName(board_, cross);
 
       std::vector<int> sideA;
       std::vector<int> sideD;
@@ -226,11 +364,11 @@ std::optional<LogicStep> LogicEngine::tryOverlapSumComparison() {
         step.ruledDigits = {x};
         std::ostringstream reason;
         reason << "The " << runName(ai) << " and " << runName(di)
-               << " runs have the same length and sum and cross in "
-               << cellName(cross) << "; whatever " << cellName(cross)
-               << " holds, the other cells of both runs add up to the same "
-                  "total. But " << x << " leaves no fitting arrangement on "
-               << "both sides, so " << cellName(cross) << " cannot be " << x
+               << " have the same length and sum, and they cross at "
+               << crossDesc << ". Whatever " << crossDesc
+               << " holds, the other cells on the two sides add up to the "
+                  "same total. But " << x << " leaves no fitting arrangement "
+                  "on both sides, so " << crossDesc << " cannot be " << x
                << ".";
         step.reason = reason.str();
         return step;
@@ -273,26 +411,28 @@ std::optional<LogicStep> LogicEngine::tryOverlapSumComparison() {
             if (!survives) ruled.push_back(dg);
           }
           if (ruled.empty()) continue;
-            LogicStep step;
-            step.kind = LogicStepKind::RuledOutDigit;
-            step.technique = 5;
-            step.runIndex = ai;
-            step.cells = {cell};
-            step.ruledCells = {cell};
-            step.ruledDigits = ruled;
-            std::ostringstream reason;
-            reason << "The " << runName(ai) << " and " << runName(di)
-                   << " runs have the same length and sum and cross in "
-                   << cellName(cross) << "; whatever " << cellName(cross)
-                   << " holds, the other cells of both runs add up to the "
-                      "same total. No pair of fitting arrangements places "
-                   << digitList(bitsFor(ruled)) << " in " << cellName(cell)
-                   << ", so " << cellName(cell) << " cannot be "
-                   << digitList(bitsFor(ruled)) << ".";
-            step.reason = reason.str();
-            return step;
-          }
+          LogicStep step;
+          step.kind = LogicStepKind::RuledOutDigit;
+          step.technique = 5;
+          step.runIndex = ai;
+          step.cells = {cell};
+          step.ruledCells = {cell};
+          step.ruledDigits = ruled;
+          const std::string cellDesc = cellNameInRun(
+              board_, which == 0 ? a : d, cell);
+          std::ostringstream reason;
+          reason << "The " << runName(ai) << " and " << runName(di)
+                 << " have the same length and sum, and they cross at "
+                 << crossDesc << ". Whatever " << crossDesc
+                 << " holds, the other cells on the two sides add up to the "
+                    "same total. No pair of fitting arrangements places "
+                 << digitList(bitsFor(ruled)) << " in " << cellDesc << ", so "
+                 << cellDesc << " cannot be " << digitList(bitsFor(ruled))
+                 << ".";
+          step.reason = reason.str();
+          return step;
         }
+      }
     }
   }
   return std::nullopt;

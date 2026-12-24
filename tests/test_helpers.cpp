@@ -274,7 +274,7 @@ void testCheckSolvable() {
   GameState gs = specGame();
   auto check = kakuro::checkPosition(gs, 1);
   CHECK(check.verdict == PositionVerdict::Solvable);
-  CHECK_MSG(check.message.find("Still solvable") != std::string::npos,
+  CHECK_MSG(check.message.find("Good news") != std::string::npos,
             check.message);
   // A partially correct position is still solvable.
   GameState gs2 = specGame();

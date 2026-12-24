@@ -16,6 +16,28 @@ std::string cellName(const Board& board, int idx) {
   return kakuroCellName(board, idx);
 }
 
+// Clue-relative description of idx inside the run `runIndex`: the first
+// cell of the run is named by the direction its clue leads (across runs
+// go right of the clue, down runs below it); later cells count their
+// position from the clue ("2nd", "3rd", ...). Used when a message is
+// about one run.
+std::string cellNameInRun(const Board& board, int runIndex, int idx) {
+  const Run& run = board.runs()[static_cast<size_t>(runIndex)];
+  for (size_t i = 0; i < run.cells.size(); ++i) {
+    if (run.cells[i] != idx) continue;
+    if (i == 0) {
+      return "the cell " + std::string(run.horizontal ? "right of" : "below") +
+             " the " + std::to_string(run.sum);
+    }
+    int pos = static_cast<int>(i) + 1;
+    std::string ord = (pos == 2)   ? "2nd"
+                      : (pos == 3) ? "3rd"
+                                   : std::to_string(pos) + "th";
+    return "the " + ord + " cell of the " + kakuroRunName(board, run);
+  }
+  return "this cell";  // callers only pass cells of the run
+}
+
 // All cells of a run, as a vector.
 std::vector<int> runCells(const Board& board, int runIndex) {
   return board.runs()[static_cast<size_t>(runIndex)].cells;
@@ -89,8 +111,8 @@ HintResult giveHint(GameState& gs, int level) {
   auto posCheck = solveBoard(board, 200000);
   if (posCheck.result == SolveResult::None) {
     result.message =
-        "The entered digits cannot lead to a solution. Use Check position "
-        "to find the wrong cells.";
+        "The digits you entered cannot lead to a solution. Use Check "
+        "position to find the wrong cells.";
     return result;
   }
 
@@ -108,8 +130,8 @@ HintResult giveHint(GameState& gs, int level) {
       // Point at the whole run, not just the cell.
       result.cells = runCells(board, step.runIndex);
       std::ostringstream msg;
-      msg << "Look at the highlighted run around cell "
-          << cellName(board, step.cell) << ".";
+      msg << "Look at the highlighted cells around "
+          << cellNameInRun(board, step.runIndex, step.cell) << ".";
       result.message = msg.str();
       return result;
     }
@@ -136,7 +158,7 @@ HintResult giveHint(GameState& gs, int level) {
     result.fillCell = step.cell;
     result.fillDigit = step.digit;
     std::ostringstream msg;
-    msg << step.reason << " Filled it in.";
+    msg << step.reason << " I filled it in.";
     result.message = msg.str();
     return result;
   }
@@ -149,10 +171,10 @@ HintResult giveHint(GameState& gs, int level) {
     std::ostringstream msg;
     if (!analysis.chain.empty()) {
       msg << "A few digits are ruled out, but nothing is forced yet. Look "
-             "at the highlighted run: it has the fewest options left.";
+             "at the highlighted cells: they have the fewest options left.";
     } else {
       msg << "No simple rule applies right now. Look at the highlighted "
-             "run: it has the fewest options left.";
+             "cells: they have the fewest options left.";
     }
     result.message = msg.str();
     return result;
@@ -164,12 +186,12 @@ HintResult giveHint(GameState& gs, int level) {
       msg << chainStep.reason << " ";
     }
     if (!analysis.chain.empty()) {
-      msg << "None of this forces a digit yet. The highlighted run has the "
-             "fewest options left.";
+      msg << "None of this forces a digit yet. The highlighted cells have "
+             "the fewest options left.";
     } else {
-      msg << "No simple technique remains for this position; it needs trial "
-             "and deeper reasoning. The highlighted run has the fewest "
-             "options.";
+      msg << "No simple technique remains for this position; it needs "
+             "trial and deeper reasoning. The highlighted cells have the "
+             "fewest options.";
     }
     result.message = msg.str();
     return result;
@@ -203,7 +225,8 @@ HintResult giveHint(GameState& gs, int level) {
   result.fillDigit = digit;
   std::ostringstream msg;
   msg << "No simple rule forces a digit here, so the solution needs " << digit
-      << " at " << cellName(board, target) << " (deeper reasoning). Filled it in.";
+      << " at " << cellName(board, target)
+      << " (deeper reasoning). I filled it in.";
   result.message = msg.str();
   return result;
 }
@@ -224,15 +247,15 @@ PositionCheckResult checkPosition(const GameState& gs, int level,
     switch (s) {
       case RunStatus::Duplicate:
         msg << "the " << kakuroRunName(board, run)
-            << " run has the same digit twice.";
+            << " has the same digit twice.";
         break;
       case RunStatus::SumTooLarge:
         msg << "the digits in the " << kakuroRunName(board, run)
-            << " run already add up to more than " << run.sum << ".";
+            << " already add up to more than " << run.sum << ".";
         break;
       default:
         msg << "the " << kakuroRunName(board, run)
-            << " run is full but its digits do not add up to " << run.sum << ".";
+            << " is full but its digits do not add up to " << run.sum << ".";
         break;
     }
     result.message = msg.str();
@@ -248,10 +271,10 @@ PositionCheckResult checkPosition(const GameState& gs, int level,
       result.verdict = PositionVerdict::Solvable;
       result.message =
           outcome.result == SolveResult::Unique
-              ? "Still solvable: the entered digits can be completed in "
-                "exactly one way."
-              : "Still solvable: the entered digits can be completed in more "
-                "than one way.";
+              ? "Good news: everything you entered still fits, and there "
+                "is exactly one way to finish."
+              : "Good news: everything you entered still fits, and there "
+                "is more than one way to finish.";
       return result;
     case SolveResult::Limit:
       result.verdict = PositionVerdict::Uncertain;
@@ -270,8 +293,8 @@ PositionCheckResult checkPosition(const GameState& gs, int level,
   // truth; there we keep a search but stop as soon as the board can be
   // completed again.
   result.verdict = PositionVerdict::DeadEnd;
-  result.message = "Dead end: with the current digits the puzzle cannot be "
-                   "completed.";
+  result.message = "With the digits you entered this puzzle cannot be "
+                   "finished. Check position can point at the wrong cells.";
   std::vector<int> entered;
   for (int idx = 0; idx < static_cast<int>(board.cells().size()); ++idx) {
     const Cell& c = board.cells()[static_cast<size_t>(idx)];
@@ -323,11 +346,11 @@ PositionCheckResult checkPosition(const GameState& gs, int level,
   }
   if (level >= 3) {
     result.wrongCells = wrong;
-    result.message += " These digits are wrong:";
+    result.message += " These cells hold the wrong digits:";
     for (int idx : wrong) result.message += " " + cellName(board, idx);
     result.message += ".";
   } else if (level == 2) {
-    result.message += " The highlighted runs hold the problem.";
+    result.message += " The highlighted cells hold the problem.";
   }
   return result;
 }
@@ -365,7 +388,7 @@ FillSolutionResult fillSolution(GameState& gs) {
   }
   gs.setRevealed(true);
   std::ostringstream msg;
-  msg << "Grid filled with the solution.";
+  msg << "I filled in the solution.";
   if (!result.wrongCells.empty()) {
     msg << " " << result.wrongCells.size() << " of your digits were wrong.";
   } else {
