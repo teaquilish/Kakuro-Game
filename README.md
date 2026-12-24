@@ -5,7 +5,16 @@ C++20 engine (board, rules, solver, logic hints, generator) and a small
 local web server that serves one page. No third-party libraries, no
 network access, no accounts — build it and play offline.
 
-![screenshot](screenshot.png)
+![A game in progress in the light theme](screenshots/light.png)
+
+<details>
+<summary>Dark theme and phone</summary>
+
+![The same game in the dark theme](screenshots/dark.png)
+
+<img src="screenshots/phone-start.png" width="300" alt="Start screen on a phone"> <img src="screenshots/phone-game.png" width="300" alt="A game on a phone">
+
+</details>
 
 ## Quick start
 
@@ -19,11 +28,10 @@ manual two-step build is still there, see [Build](#build).
 
 Fill the white cells with digits 1..9 so that every run (a horizontal or
 vertical stretch of white cells behind a clue) adds up to its clue, and no
-digit appears twice in the same run. The clue cell is split by a diagonal
-from the top-left to the bottom-right corner: the across number sits in the
-top-right corner, the down number in the bottom-left, so the numbers show
-the direction of their run. The bundled puzzles all have exactly one
-solution.
+digit appears twice in the same run. Clues are triangles: **blue** (top right)
+is the sum of the run across, **orange** (bottom left) the sum of the run
+down. The runs of the selected cell and the runs panel use the same two
+colours. The bundled puzzles all have exactly one solution.
 
 ## Play
 
@@ -32,6 +40,8 @@ unless you pass `--no-browser`):
 
     ./build/kakuro --web web --puzzles puzzles
 
+- **First visit**: the start screen shows the rule in one picture. Pick
+  Easy, Medium or Hard, choose a bundled puzzle, or import your own.
 - **Mouse / touch**: click a cell, type with the keyboard or tap the
   on-screen number pad. The runs panel explains each run in plain words
   ("These 3 cells must add up to 20. These groups still fit:"), lists every
@@ -40,7 +50,7 @@ unless you pass `--no-browser`):
   one group fits — that is your move").
 - **Keyboard**: `1`..`9` enter digits, arrows move the selection,
   `Backspace` clears, `N` toggles pencil notes, `H` asks for a hint,
-  `Ctrl+Z` / `Ctrl+Y` undo and redo, `Esc` closes the win banner.
+  `Ctrl+Z` / `Ctrl+Y` undo and redo, `Esc` closes the win card.
 - **Helpers**: hint in three levels (where to look → why → the digit),
   position check (still solvable? dead end? which cells?), solve /
   step-by-step solve with plain-language explanations, automatic pencil

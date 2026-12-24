@@ -432,12 +432,30 @@ main {
 /* --- the fixed message area: never moves the layout ------------------ */
 
 #message-area {
-  width: min(100%, 560px);
-  height: 48px;
+  width: min(100%, 640px);
+  /* Three lines, always: it neither grows nor gives way to the board. */
+  flex: none;
+  height: 66px;
   overflow-y: auto;
   text-align: center;
   font-size: 15px;
 }
+
+/* A longer explanation scrolls: the fade and the button say there is more. */
+#message-area.more {
+  -webkit-mask-image: linear-gradient(#000 55%, transparent);
+  mask-image: linear-gradient(#000 55%, transparent);
+}
+#board-area { position: relative; }
+/* Out of the flow, over the faded last line, so nothing moves. */
+#message-more {
+  position: absolute;
+  bottom: 0;
+  min-height: 32px;
+  font-size: 13.5px;
+}
+/* The touch area is 44 px high. */
+#message-more::after { content: ""; position: absolute; inset: -6px 0; }
 
 /* Only the latest message shows; older ones never push the board around. */
 .msg:nth-child(n+2) { display: none; }
@@ -875,6 +893,9 @@ dialog .pl-items button[aria-current="true"] { background: var(--text); color: v
 
 #np-close { margin-top: 12px; text-align: right; }
 
+#message-dialog p { margin: 0 0 16px; font-size: 16px; line-height: 1.55; }
+#message-dialog form { text-align: right; }
+
 #confirm-dialog p { margin: 0 0 12px; font-size: 15px; }
 #confirm-dialog form { display: flex; gap: 8px; justify-content: flex-end; }
 
@@ -982,7 +1003,7 @@ dialog .pl-items button[aria-current="true"] { background: var(--text); color: v
   #tools-row button, #guess-row button { min-height: 44px; }
   #check-followups button, #btn-more, #more-menu button { min-height: 44px; }
   .pl-items button, #gen-progress button { min-height: 44px; }
-  #message-area { height: 44px; font-size: 14px; }
+  #message-area { height: 62px; font-size: 14px; }
   #empty-state { --cell: 64px; padding: 0 8px; }
   #empty-state h1 { font-size: 30px; }
 
@@ -993,7 +1014,7 @@ dialog .pl-items button[aria-current="true"] { background: var(--text); color: v
 /* --- print: a clean puzzle for offline play --------------------------- */
 
 @media print {
-  #topbar, #rail, #message-area, #offline-banner, dialog, #win-overlay {
+  #topbar, #rail, #message-area, #message-more, #offline-banner, dialog, #win-overlay {
     display: none !important;
   }
   body { background: #fff; }
