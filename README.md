@@ -41,10 +41,19 @@ unless you pass `--no-browser`):
   step-by-step solve with plain-language explanations, automatic pencil
   notes. A red run explains itself in the runs panel; hints and mistakes
   are counted and shown in the win message.
-- **New puzzles**: pick a bundled puzzle from the menu, press *Random*
-  for a random bundled one, or press *Generate* to build a brand-new
-  puzzle of any size (4×4..16×16) and difficulty — with visible progress
-  and a cancel button while it generates.
+- **Settings** (the sliders button in the top bar): theme, what happens
+  after you type a digit (Classic, Notes, or Lazy — Lazy fills the
+  digits that are now forced, and one undo reverts them all), and Try
+  mode, where typed digits are guesses (dashed underline) that *Keep*
+  or *Discard* decides the fate of. The two play settings are
+  remembered between games.
+- **New puzzles**: the *New puzzle* window lists the bundled puzzles and
+  generates brand-new ones of any size (4×4..16×16) and difficulty —
+  with visible progress and a cancel button while it generates.
+- **Import**: *More → Import puzzle…* plays a puzzle of your own: the
+  window shows the text format, reports the parser's error when the
+  text is unreadable, and how many solutions fit (none / one /
+  multiple) before anything is loaded.
 - **Print**: the *Print* button prints the current puzzle clean (no
   digits) for offline play.
 
@@ -69,8 +78,8 @@ Run the tests with:
 
     ctest --test-dir build
 
-(12 suites: parser, rules, solver, game state, logic, helpers, json, http,
-server, game api, generator, bundled puzzles.)
+(13 suites: parser, rules, solver, assist, game state, logic, helpers,
+json, http, server, game api, generator, bundled puzzles.)
 
 ## Puzzle file format
 

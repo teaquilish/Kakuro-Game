@@ -215,8 +215,24 @@ item is genuinely good. Items 3-6 expect 3-6 rounds.
   error message, solution-count report (none / one / multiple), a short
   format example.
 
-Current item: 7 (done). Next: the finish checklist (all tests, clean-copy
-build, new screenshots, README screenshot, final report).
+Current item: all seven done; finish checklist done (see "Finish" below).
+
+## Finish (after item 7)
+- ctest 13/13 in the main build and in a clean copy of the committed
+  tree (cmake -S . -B build; cmake --build; ctest), per the README.
+- README screenshot replaced: the old picture was the pre-redesign beige
+  page; screenshot.png now shows the current design mid-game (correct
+  digits, two note cells, calm light theme). README text updated:
+  settings/Try/import bullets, the New puzzle window wording, 13 suites.
+- Final screenshot round inspected (half light/dark/phone with the
+  mistake signs, win card, plus the item 6/7 windows after their fixes).
+- Report data (tools throwaway, core analyzer): every bundled puzzle
+  solves with logic alone (needsSearch = no). White share of inner
+  cells / hardest technique: easy welcome 88.9%/1, garden 68.8%/1,
+  meadow 75%/1, stroll 56%/1, sunrise 56%/1; medium ridge 68%/3,
+  climb 64%/3, canyon 61.1%/4, summit 55.6%/4, plateau 50%/4; hard
+  vortex 63.9%/4, labyrinth 63.9%/4, abyss 56.2%/4, tempest 56.2%/4,
+  maze 52.8%/4.
 
 ## Item 1 result: server thread reaping
 - Measurement before the fix: 2000 sequential requests grew VmSize from
@@ -590,10 +606,9 @@ build, new screenshots, README screenshot, final report).
   it does. Round 2 clean on desktop and phone.
 
 ## Next step
-- Finish checklist (SPEC.md section 9): all tests, clean-copy build,
-  fresh screenshots inspected, README screenshot updated, then report
-  changes, white-cell share per bundled puzzle, techniques needed and
-  remaining shortcomings.
+- Nothing open: all seven review items and the finish checklist are
+  done. The remaining shortcomings are listed in the final report and
+  in "Known problems" above.
 
 ## Hotfix after the first real user report: blank page
 - Symptom: the user's browser showed a blank (partly restored, stale) tab
@@ -620,7 +635,7 @@ build, new screenshots, README screenshot, final report).
 
 ## Definition of done (SPEC.md section 9)
 - [x] Clean clone builds by following the README (build/clean-clone).
-- [x] All tests pass (ctest 12/12 in the main build and the clone).
+- [x] All tests pass (ctest 13/13 in the main build and the clone).
 - [x] A puzzle can be played start to finish in the browser (scripted
       playthrough + screenshots: mistake, helpers, win banner).
 - [x] Hints, position check, solve, step solve, auto notes from the page.
