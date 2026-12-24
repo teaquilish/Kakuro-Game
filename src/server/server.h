@@ -46,6 +46,9 @@ class Server {
   // The listening socket; a spawned child (the browser opener) closes it
   // so the port is not kept alive by a process we did not start.
   int listenFd() const { return listenFd_; }
+  // Connection workers currently stored. The accept loop joins and erases
+  // finished ones, so this stays small under load; tests watch it.
+  size_t workerCount() const { return workersStored_.load(); }
   // Set by the signal handler path; generators check it to abort early.
   const std::atomic<bool>& stopping() const { return stopping_; }
   // The game endpoints; valid after start().
@@ -64,7 +67,15 @@ class Server {
   uint16_t port_ = 0;
   std::atomic<bool> running_{false};
   std::atomic<bool> stopping_{false};
-  std::vector<std::thread> threads_;
+  // Connection workers. Each worker sets done as its very last action;
+  // the accept loop joins and erases those, so finished threads (and
+  // their stacks) never pile up.
+  struct Worker {
+    std::thread th;
+    std::shared_ptr<std::atomic<bool>> done;  // null while the slot is empty
+  };
+  std::vector<Worker> workers_;  // touched only by the accept loop thread
+  std::atomic<size_t> workersStored_{0};  // mirror of workers_.size()
 };
 
 }  // namespace kakuro

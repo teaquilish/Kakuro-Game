@@ -167,7 +167,8 @@ it, run all tests, then look at it as a player would (play or new
 screenshots) and write down the 3 worst things left; repeat until an
 item is genuinely good. Items 3-6 expect 3-6 rounds.
 
-- [ ] 1. Crash: the server never cleans up finished threads. Give each
+- [x] 1. Crash: the server never cleans up finished threads — done, see
+  "Item 1 result" below. Give each
   worker a shared `std::atomic<bool> done` set as its last action; the
   accept loop joins and erases done workers; catch `std::system_error`
   when starting a thread, close that connection and keep serving.
@@ -211,11 +212,47 @@ item is genuinely good. Items 3-6 expect 3-6 rounds.
   error message, solution-count report (none / one / multiple), a short
   format example.
 
-Current item: 1.
+Current item: 2.
+
+## Item 1 result: server thread reaping
+- Measurement before the fix: 2000 sequential requests grew VmSize from
+  7.8 MB to 16.6 GB (maps 43 -> 55) while `Threads: 1` — the threads had
+  finished but were never joined, so their 8 MB stacks stayed mapped.
+  The review report measured 82 GB and an uncaught `std::system_error`
+  before 70k requests; the old reaper tested `!joinable()`, which a
+  finished-but-unjoined thread never is, so nothing was ever erased.
+- Fix in `Server::run()`: each worker is a `Worker{std::thread,
+  shared_ptr<atomic<bool>> done}`; the worker sets `done` as its very
+  last action; the accept loop joins and erases done workers (and empty
+  slots left by a failed spawn) on every new connection. Spawn failures:
+  `std::bad_alloc` on the slot push closes that connection and keeps
+  serving; `std::system_error` from `std::thread` construction leaves the
+  slot empty for the reaper and closes the connection. `workerCount()`
+  mirrors the stored count for tests.
+- Test: `test_server.cpp::testWorkerReaping` — 1500 sequential requests
+  all answered, then stored workers <= 8. Before the fix the stored
+  count grew by one per request (the VmSize numbers above are that leak
+  made visible). ctest 12/12 after the fix.
+- Measurement after the fix: 10k requests -> VmSize 229 MB (maps 49);
+  20k requests -> the same 229 MB: it plateaus (glibc arena high-water
+  under 4-way concurrency), it no longer grows per request.
+- Player-eye pass: nothing visible changed (page, timing, answers all
+  identical; the whole API suite passes). The 3 worst things left:
+  1. Finished workers are joined when the *next* connection arrives, so
+     an idle server holds the last few stacks until then. Bounded by
+     concurrency, not by request count — acceptable, reaping on a timer
+     would add complexity for nothing a player feels.
+  2. `workerCount()` is a test window into internals; there is no
+     runtime metrics endpoint. Kept that way: the API surface stays what
+     the spec defines.
+  3. The plateau (~230 MB virtual) comes from glibc thread arenas, not
+     from our data; trimming is platform-specific and would not change
+     anything a player sees. Left alone on purpose.
 
 ## Next step
-- Item 1: measure the worker leak (test + request stress), then fix
-  Server::run() thread reaping and spawn failure handling.
+- Item 2: write a test that shows check position blaming correct digits
+  (one wrong digit among correct ones, before/between/after; two wrong),
+  then fix `checkPosition()` to compare against the unique solution.
 
 ## Hotfix after the first real user report: blank page
 - Symptom: the user's browser showed a blank (partly restored, stale) tab

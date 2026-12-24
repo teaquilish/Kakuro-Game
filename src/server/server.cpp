@@ -7,6 +7,7 @@
 #include <cerrno>
 #include <cctype>
 #include <cstring>
+#include <system_error>
 #include <fstream>
 #include <sstream>
 
@@ -104,9 +105,11 @@ std::string injectGameState(const std::string& html,
 
 Server::~Server() {
   requestStop();
-  for (std::thread& t : threads_) {
-    if (t.joinable()) t.join();
+  for (Worker& w : workers_) {
+    if (w.th.joinable()) w.th.join();
   }
+  workers_.clear();
+  workersStored_ = 0;
   closeSocket(listenFd_);
   listenFd_ = -1;
   if (stopPipe_[0] >= 0) ::close(stopPipe_[0]);
@@ -158,21 +161,46 @@ void Server::run() {
       if (errno != EINTR && errno != EAGAIN) break;
       continue;
     }
-    // Reap finished connection threads.
-    for (auto it = threads_.begin(); it != threads_.end();) {
-      if (!it->joinable()) {
-        it = threads_.erase(it);
+    // Reap the workers that finished since the last connection. A finished
+    // std::thread stays joinable until someone joins it, so testing
+    // joinable() alone would never clean anything up; the worker sets its
+    // done flag as the very last thing it does.
+    for (auto it = workers_.begin(); it != workers_.end();) {
+      if (it->done == nullptr || it->done->load()) {
+        if (it->th.joinable()) it->th.join();
+        it = workers_.erase(it);
       } else {
         ++it;
       }
     }
-    threads_.emplace_back([this, cfd] { handleConnection(cfd); });
+    // Serve this connection on its own thread. If the OS refuses the
+    // thread, drop this connection and keep serving the others.
+    auto done = std::make_shared<std::atomic<bool>>(false);
+    try {
+      workers_.push_back(Worker{});
+    } catch (const std::bad_alloc&) {
+      closeSocket(cfd);
+      continue;
+    }
+    Worker& slot = workers_.back();
+    slot.done = done;
+    try {
+      slot.th = std::thread([this, cfd, done] {
+        handleConnection(cfd);
+        done->store(true);  // last action; the accept loop joins on this
+      });
+    } catch (const std::system_error&) {
+      slot.done.reset();  // the reaper removes the empty slot next round
+      closeSocket(cfd);
+    }
+    workersStored_ = workers_.size();
   }
   running_ = false;
-  for (std::thread& t : threads_) {
-    if (t.joinable()) t.join();
+  for (Worker& w : workers_) {
+    if (w.th.joinable()) w.th.join();
   }
-  threads_.clear();
+  workers_.clear();
+  workersStored_ = 0;
 }
 
 void Server::handleConnection(int fd) {

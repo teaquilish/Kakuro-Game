@@ -7,6 +7,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <fstream>
+#include <iostream>
 #include <future>
 #include <string>
 #include <thread>
@@ -65,6 +66,7 @@ class TestServer {
 
   bool started() const { return started_; }
   uint16_t port() const { return server_.port(); }
+  size_t workerCount() const { return server_.workerCount(); }
   void stop() { server_.requestStop(); }
   bool stoppedWithin(int ms) {
     return future_.wait_for(std::chrono::milliseconds(ms)) ==
@@ -263,6 +265,30 @@ void testConcurrentRequests(TestServer& srv) {
   }
 }
 
+// The page polls the state every second, so connections arrive in an
+// endless stream. Stored workers must stay bounded: a finished thread is
+// joinable until joined, so "clean up when not joinable" leaks one stack
+// per request forever.
+void testWorkerReaping(TestServer& srv) {
+  uint16_t p = srv.port();
+  int served = 0;
+  for (int i = 0; i < 1500; ++i) {
+    ClientResult r = request(p, getReq(p, "/style.css"));
+    if (r.status == 200) ++served;
+  }
+  CHECK_MSG(served == 1500,
+            "only " + std::to_string(served) + " of 1500 requests answered");
+  // Workers finish milliseconds after answering; give the accept loop a
+  // moment to reap them, then insist the count is small again.
+  size_t workers = srv.workerCount();
+  for (int i = 0; i < 150 && workers > 8; ++i) {
+    std::this_thread::sleep_for(std::chrono::milliseconds(20));
+    workers = srv.workerCount();
+  }
+  CHECK_MSG(workers <= 8, "stored workers grew to " + std::to_string(workers) +
+             " after 1500 requests");
+}
+
 void testStopIsPrompt() {
   TestServer srv(19400);
   CHECK_MSG(srv.started(), "server should start");
@@ -283,6 +309,7 @@ int main() {
     testMethodHandling(srv);
     testBrokenRequests(srv);
     testConcurrentRequests(srv);
+    testWorkerReaping(srv);
   }
   testPortFallback();
   testStopIsPrompt();
