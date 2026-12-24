@@ -79,6 +79,8 @@ const UI = (() => {
     div.textContent = text;
     box.prepend(div);
     while (box.childElementCount > MAX_MSGS) box.lastElementChild.remove();
+    box.scrollTop = 0;
+    markLongMessage();
     return div;
   }
 
@@ -86,19 +88,36 @@ const UI = (() => {
     pushMessage(text, kind);
   }
 
+  // Says when the latest message is longer than the band under the board.
+  function markLongMessage() {
+    const box = $("message-area");
+    const long = box.scrollHeight > box.clientHeight + 1;
+    $("message-more").hidden = !long;
+    box.classList.toggle("more", long &&
+        box.scrollTop + box.clientHeight < box.scrollHeight - 2);
+  }
+
+  function openMessage() {
+    const latest = $("message-area").firstElementChild;
+    if (!latest) return;
+    $("message-full").textContent = latest.textContent;
+    $("message-dialog").showModal();
+  }
+
   function clearLog() {
     $("message-area").textContent = "";
+    markLongMessage();
   }
 
   let statusTimer = 0;
   let statusEl = null;
   function setStatus(text) {
     window.clearTimeout(statusTimer);
-    if (statusEl) { statusEl.remove(); statusEl = null; }
+    if (statusEl) { statusEl.remove(); statusEl = null; markLongMessage(); }
     if (!text) return;
     statusEl = pushMessage(text, "info");
     statusTimer = window.setTimeout(() => {
-      if (statusEl) { statusEl.remove(); statusEl = null; }
+      if (statusEl) { statusEl.remove(); statusEl = null; markLongMessage(); }
     }, 6000);
   }
 
@@ -389,7 +408,7 @@ const UI = (() => {
 
   return {
     initTheme, getThemeChoice, setThemeChoice, fmtTime, updateTimer, log,
-    clearLog, setStatus, setOffline, showGenProgress, setGenText,
+    clearLog, markLongMessage, openMessage, setStatus, setOffline, showGenProgress, setGenText,
     hideGenProgress, showWin, hideWin, updatePanel, updateButtons,
     setCheckFollowups, fillPuzzleList, setPuzzleTitle, openNewPuzzle,
     closeNewPuzzle, openSettings, closeSettings, syncSettings, confirmDialog,

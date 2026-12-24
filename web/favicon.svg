@@ -1,11 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
-  <rect width="32" height="32" rx="6" fill="#1d2733"/>
-  <g stroke="#8fa3b8" stroke-width="1.5" fill="none">
-    <rect x="5" y="5" width="22" height="22"/>
-    <line x1="5" y1="16" x2="27" y2="16"/>
-    <line x1="16" y1="5" x2="16" y2="27"/>
+  <!-- A clue cell: blue is across, orange is down. -->
+  <g stroke-width="3" stroke-linejoin="round">
+    <path d="M8 3.5H28.5V24z" fill="#6FA8FF" stroke="#6FA8FF"/>
+    <path d="M3.5 8V28.5H24z" fill="#FF9F63" stroke="#FF9F63"/>
   </g>
-  <line x1="5" y1="27" x2="27" y2="5" stroke="#e8b04a" stroke-width="1.5"/>
-  <text x="7.5" y="13.5" font-family="sans-serif" font-size="7" fill="#e8b04a">7</text>
-  <text x="18" y="24.5" font-family="sans-serif" font-size="7" fill="#9fd0ff">3</text>
 </svg>

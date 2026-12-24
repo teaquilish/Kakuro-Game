@@ -68,6 +68,7 @@
       </div>
       <div id="grid"></div>
       <div id="message-area" aria-live="polite" aria-label="Hints and explanations"></div>
+      <button id="message-more" type="button" hidden>Read it all</button>
     </section>
 
     <!-- The quiet side: combinations, the pad, small tools, then the one
@@ -170,6 +171,12 @@
     <form method="dialog" id="np-close">
       <button type="submit">Close</button>
     </form>
+  </dialog>
+
+  <!-- A long explanation in full; the band under the board keeps its size. -->
+  <dialog id="message-dialog" aria-label="Explanation">
+    <p id="message-full"></p>
+    <form method="dialog"><button type="submit">Close</button></form>
   </dialog>
 
   <dialog id="confirm-dialog">

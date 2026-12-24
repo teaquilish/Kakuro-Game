@@ -1,5 +1,9 @@
 # REDESIGN — "Ink, paper, and one voltage"
 
+> **Outdated look.** The page now follows the last section, "Two ways":
+> blue is across, orange is down. The rest is kept for the layout and
+> behaviour rules and as history.
+
 Design document for the visual rebuild. One aesthetic, named in one line:
 
 **A Swiss-minimal board game: neutral paper/ink surfaces, hairline geometry,

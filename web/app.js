@@ -734,6 +734,9 @@
   wire("btn-import-check", checkImport);
   wire("btn-import-do", doImport);
   wire("btn-print", () => window.print());
+  wire("message-more", UI.openMessage);
+  $("message-area").addEventListener("scroll", UI.markLongMessage);
+  window.addEventListener("resize", UI.markLongMessage);
   wire("btn-notes", toggleNotes);
   wire("btn-erase", clearCell);
   for (const b of document.querySelectorAll(".pad-digit")) {
