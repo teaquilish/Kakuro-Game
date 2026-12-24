@@ -351,13 +351,29 @@ Current item: 3 (done). Next: 4.
      but some (size, seed) pairs fail within the limit, and 12x12 hard
      can take seconds per seed.
 
+## Item 4 measurement (step 1): the engine gives up on every "hard"
+- All 15 bundled puzzles analyzed with the current logic engine: the 5
+  hard ones (abyss, labyrinth, maze, tempest, vortex) stick at step 3,
+  8, 1, 12 and 0 respectively — none is solvable by the engine start to
+  finish. The 10 easy/medium ones all solve with techniques 1-2.
+- Generated puzzles (item 3's generator): every hard one sticks by
+  construction (unbiased digits, search is the only way out); medium and
+  easy solve. So today "hard" means "our own logic got stuck", exactly
+  as the review says, and the rating's step-count rule does the rest
+  (canyon: 30 steps, technique 1 -> medium; tempest: 12 steps, stuck ->
+  hard).
+- What is missing, per the review: candidate elimination by run
+  arrangement and overlapping-area sum comparisons, each with a plain
+  language explanation; difficulty by hardest technique needed and its
+  frequency instead of step count; every bundled and generated puzzle
+  solvable by the engine start to finish; all 15 bundled puzzles
+  replaced; test_bundled extended.
+
 ## Next step
-- Item 4: add stronger human techniques to the logic engine (candidate
-  elimination by run arrangement, overlapping-area sum comparisons) with
-  plain-language explanations; rate difficulty by hardest technique and
-  its frequency instead of step count; make every bundled and generated
-  puzzle solvable by the engine start to finish; replace all 15 bundled
-  puzzles and extend test_bundled.
+- Item 4 step 2: implement the two new techniques in the logic engine
+  (technique 4: candidate elimination by run arrangement; technique 5:
+  overlapping-area sum comparisons), each with a plain-language reason;
+  then re-rate difficulty by hardest technique and its frequency.
 
 ## Hotfix after the first real user report: blank page
 - Symptom: the user's browser showed a blank (partly restored, stale) tab
